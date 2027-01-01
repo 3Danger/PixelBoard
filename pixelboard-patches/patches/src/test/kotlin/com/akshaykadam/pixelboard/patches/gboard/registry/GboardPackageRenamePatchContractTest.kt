@@ -39,7 +39,7 @@ class GboardPackageRenamePatchContractTest {
         assertTrue(patch.dependencies.contains(gboardPackageRenameResourcePatch))
         assertTrue(patch.dependencies.contains(gboardPhenotypeBaselinePatch))
         assertEquals("com.google.android.inputmethod.latin", GBOARD_PACKAGE_NAME)
-        assertEquals("com.akshaykadam.pixelboard", GBOARD_PATCHED_PACKAGE_NAME)
+        assertEquals("com.akshaykadam.pixelboard.gigaam", GBOARD_PATCHED_PACKAGE_NAME)
 
         val compatibilities = checkNotNull(patch.compatibility)
         assertEquals(1, compatibilities.size)
@@ -162,14 +162,15 @@ class GboardPackageRenamePatchContractTest {
         const val TARGET_VERSION_1883_RELEASE = "18.8.3.1022711984-release-arm64-v8a"
         const val TARGET_VERSION_1884_RELEASE = "18.8.4.1022711984-release-arm64-v8a"
         const val PACKAGE_RENAME_DESCRIPTION =
-            "Rename the package to com.akshaykadam.pixelboard " +
+            "Rename the package to com.akshaykadam.pixelboard.gigaam " +
                 "and allow a custom app name so it can be installed alongside " +
-                "the official Gboard."
+                "the official Gboard and PixelBoard."
         const val APP_DISPLAY_NAME_OPTION_KEY = "app_display_name"
         const val APP_DISPLAY_NAME_OPTION_TITLE = "App Name"
         const val APP_DISPLAY_NAME_OPTION_DESCRIPTION = ""
-        const val APP_DISPLAY_NAME_DEFAULT = "PixelBoard"
+        const val APP_DISPLAY_NAME_DEFAULT = "PixelBoard GigaAM"
         val APP_DISPLAY_NAME_PRESETS = linkedMapOf(
+            "PixelBoard GigaAM" to "PixelBoard GigaAM",
             "PixelBoard" to "PixelBoard",
             "Gboard" to "Gboard",
             "Gboard Dev" to "Gboard Dev",
