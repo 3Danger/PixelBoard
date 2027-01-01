@@ -82,6 +82,17 @@ internal enum class RuntimeCallId(internal val encodedAbi: String) {
     CUSTOM_THEME_ON_BIND_CARD("Lcom/akshaykadam/pixelboard/extension/themes/GboardCustomThemeRuntime;->onBindAddOrImportCard(Ljava/lang/Object;Landroid/view/View;)V"),
     CUSTOM_THEME_ON_IMPORT_CLICKED("Lcom/akshaykadam/pixelboard/extension/themes/GboardCustomThemeRuntime;->onImportTileClicked(Ljava/lang/Object;Ljava/lang/Object;)Z"),
     CUSTOM_THEME_SYNC_SECTION("Lcom/akshaykadam/pixelboard/extension/themes/GboardCustomThemeRuntime;->syncCustomThemeSection(Landroid/content/Context;Ljava/lang/Object;)V"),
+    GIGAAM_DICTATION_ON_SERVICE_CREATED("Lcom/akshaykadam/pixelboard/extension/gigaam/runtime/GigaAmDictationRuntime;->onServiceCreated(Landroid/inputmethodservice/InputMethodService;)V"),
+    GIGAAM_DICTATION_ON_START_INPUT_VIEW("Lcom/akshaykadam/pixelboard/extension/gigaam/runtime/GigaAmDictationRuntime;->onStartInputView(Landroid/inputmethodservice/InputMethodService;Landroid/view/inputmethod/EditorInfo;Z)V"),
+    GIGAAM_DICTATION_ON_FINISH_INPUT_VIEW("Lcom/akshaykadam/pixelboard/extension/gigaam/runtime/GigaAmDictationRuntime;->onFinishInputView(Landroid/inputmethodservice/InputMethodService;Z)V"),
+    GIGAAM_DICTATION_ON_FINISH_INPUT("Lcom/akshaykadam/pixelboard/extension/gigaam/runtime/GigaAmDictationRuntime;->onFinishInput(Landroid/inputmethodservice/InputMethodService;)V"),
+    GIGAAM_DICTATION_ON_UPDATE_SELECTION("Lcom/akshaykadam/pixelboard/extension/gigaam/runtime/GigaAmDictationRuntime;->onUpdateSelection(Landroid/inputmethodservice/InputMethodService;IIIIII)V"),
+    GIGAAM_DICTATION_ON_TRIM_MEMORY("Lcom/akshaykadam/pixelboard/extension/gigaam/runtime/GigaAmDictationRuntime;->onTrimMemory(Landroid/inputmethodservice/InputMethodService;I)V"),
+    GIGAAM_DICTATION_ON_DESTROY("Lcom/akshaykadam/pixelboard/extension/gigaam/runtime/GigaAmDictationRuntime;->onDestroy(Landroid/inputmethodservice/InputMethodService;)V"),
+    GIGAAM_DICTATION_INTERCEPT_KEY_EVENT("Lcom/akshaykadam/pixelboard/extension/gigaam/runtime/GigaAmDictationRuntime;->interceptKeyEvent(I)Z"),
+    GIGAAM_DICTATION_SHOULD_SUPPRESS_RAMBLER("Lcom/akshaykadam/pixelboard/extension/gigaam/runtime/GigaAmDictationRuntime;->shouldSuppressRambler(Landroid/content/Context;)Z"),
+    GIGAAM_VOICE_SETTINGS_ON_SETUP_UNIFIED("Lcom/akshaykadam/pixelboard/extension/gigaam/settings/GigaAmVoiceSettingsRuntime;->onSetupUnifiedLayout(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V"),
+    GIGAAM_VOICE_SETTINGS_ON_OFFICIAL_SELECTION_WRITTEN("Lcom/akshaykadam/pixelboard/extension/gigaam/settings/GigaAmVoiceSettingsRuntime;->onOfficialSelectionWritten(Ljava/lang/Object;ZLjava/lang/Object;Ljava/lang/Object;)V"),
 }
 
 internal data class RuntimeAbi(

@@ -30,6 +30,9 @@ import com.akshaykadam.pixelboard.patches.gboard.features.clipboard.gboardClipbo
 import com.akshaykadam.pixelboard.patches.gboard.features.clipboard.gboardClipboardDefaultRetentionPatch
 import com.akshaykadam.pixelboard.patches.gboard.features.spellchecker.gboardSpellCheckerChipsPatch
 import com.akshaykadam.pixelboard.patches.gboard.features.accessibility.gboardFeaturesMenuAccessibilityPatch
+import com.akshaykadam.pixelboard.patches.gboard.features.gigaam.gboardGigaAmDictationHookPatch
+import com.akshaykadam.pixelboard.patches.gboard.features.gigaam.gboardGigaAmNativeLibsResourcePatch
+import com.akshaykadam.pixelboard.patches.gboard.features.gigaam.gboardGigaAmVoiceSelectorPatch
 import com.akshaykadam.pixelboard.patches.gboard.features.rambler.gboardRamblerDictationPromptFixPatch
 import com.akshaykadam.pixelboard.patches.gboard.features.rambler.gboardRamblerLocaleScriptFixPatch
 import com.akshaykadam.pixelboard.patches.gboard.features.rambler.gboardRamblerMinimizeKeyPatch
@@ -64,6 +67,9 @@ internal val gboardPatchesSettingsPatch = resourcePatch(
         gboardClipboardDefaultRetentionPatch,
         gboardSpellCheckerChipsPatch,
         gboardFeaturesMenuAccessibilityPatch,
+        gboardGigaAmNativeLibsResourcePatch,
+        gboardGigaAmVoiceSelectorPatch,
+        gboardGigaAmDictationHookPatch,
         gboardRamblerDictationPromptFixPatch,
         gboardRamblerLocaleScriptFixPatch,
         gboardRamblerMinimizeKeyPatch,

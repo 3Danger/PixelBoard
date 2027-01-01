@@ -5,6 +5,8 @@ import android.content.SharedPreferences;
 import android.os.Build;
 import android.preference.PreferenceManager;
 
+import com.akshaykadam.pixelboard.extension.gigaam.runtime.GigaAmDictationRuntime;
+
 import java.lang.reflect.Method;
 
 /**
@@ -29,6 +31,10 @@ public final class GboardRambler1803OfficialSelectionRuntime {
         }
         if (isVoiceSettingsScopeActive()) {
             return true;
+        }
+        Context context = resolveContext();
+        if (context != null && GigaAmDictationRuntime.shouldSuppressRambler(context)) {
+            return false;
         }
         Boolean selected = officialRamblerSelected;
         if (selected == null) {

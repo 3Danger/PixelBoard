@@ -3014,4 +3014,212 @@
         <translation locale="th">นำเข้าไม่สำเร็จ: %1$s</translation>
         <translation locale="uk">Помилка імпорту: %1$s</translation>
     </string>
+    <string name="gboard_patches_gigaam_overlay_listening">
+        <translation locale="en">Listening…</translation>
+        <translation locale="ru">Слушаю…</translation>
+    </string>
+    <string name="gboard_patches_gigaam_overlay_processing">
+        <translation locale="en">Recognizing…</translation>
+        <translation locale="ru">Распознавание…</translation>
+    </string>
+    <string name="gboard_patches_gigaam_overlay_model_missing">
+        <translation locale="en">GigaAM v4 model not installed</translation>
+        <translation locale="ru">Модель GigaAM v4 не установлена</translation>
+    </string>
+    <string name="gboard_patches_gigaam_overlay_no_permission">
+        <translation locale="en">Microphone permission required</translation>
+        <translation locale="ru">Нужен доступ к микрофону</translation>
+    </string>
+    <string name="gboard_patches_gigaam_overlay_error">
+        <translation locale="en">Voice recognition error</translation>
+        <translation locale="ru">Ошибка распознавания</translation>
+    </string>
+    <string name="gboard_patches_gigaam_overlay_stop">
+        <translation locale="en">Stop</translation>
+        <translation locale="ru">Стоп</translation>
+    </string>
+    <string name="gboard_patches_gigaam_overlay_cancel">
+        <translation locale="en">Cancel</translation>
+        <translation locale="ru">Отмена</translation>
+    </string>
+    <string name="gboard_patches_gigaam_overlay_setup">
+        <translation locale="en">Setup</translation>
+        <translation locale="ru">Настроить</translation>
+    </string>
+    <string name="gboard_patches_gigaam_title">
+        <translation locale="en">GigaAM v4 (Local)</translation>
+        <translation locale="ru">GigaAM v4 (Локальный)</translation>
+    </string>
+    <string name="gboard_patches_gigaam_summary">
+        <translation locale="en">Offline Russian voice dictation powered by GigaAM v4 RNN-T and Silero VAD.</translation>
+        <translation locale="ru">Офлайн-диктовка на русском языке на базе GigaAM v4 RNN-T и Silero VAD.</translation>
+    </string>
+    <string name="gboard_patches_gigaam_header_summary">
+        <translation locale="en">On-device Russian speech recognition (~237 MB). Audio never leaves your device.</translation>
+        <translation locale="ru">Локальное распознавание русской речи (~237 МБ). Аудио не покидает устройство.</translation>
+    </string>
+    <string name="gboard_patches_gigaam_selector_title">
+        <translation locale="en">GigaAM v4 (Local)</translation>
+        <translation locale="ru">GigaAM v4 (Локальный)</translation>
+    </string>
+    <string name="gboard_patches_gigaam_selector_summary_ready">
+        <translation locale="en">Offline · Model ready</translation>
+        <translation locale="ru">Офлайн · Модель готова</translation>
+    </string>
+    <string name="gboard_patches_gigaam_selector_summary_missing">
+        <translation locale="en">Offline · Model not installed</translation>
+        <translation locale="ru">Офлайн · Модель не установлена</translation>
+    </string>
+    <string name="gboard_patches_gigaam_selector_summary_busy">
+        <translation locale="en">Offline · Preparing model (%1$d%%)…</translation>
+        <translation locale="ru">Офлайн · Подготовка модели (%1$d%%)…</translation>
+    </string>
+    <string name="gboard_patches_gigaam_section_mode">
+        <translation locale="en">Mode</translation>
+        <translation locale="ru">Режим</translation>
+    </string>
+    <string name="gboard_patches_gigaam_enable_title">
+        <translation locale="en">Enable GigaAM v4 (Local)</translation>
+        <translation locale="ru">Включить GigaAM v4 (Локальный)</translation>
+    </string>
+    <string name="gboard_patches_gigaam_enable_summary">
+        <translation locale="en">Use local GigaAM v4 RNN-T instead of Rambler or Standard voice typing.</translation>
+        <translation locale="ru">Использовать локальный GigaAM v4 RNN-T вместо Rambler и стандартного ввода.</translation>
+    </string>
+    <string name="gboard_patches_gigaam_mic_grant_title">
+        <translation locale="en">Allow microphone access</translation>
+        <translation locale="ru">Разрешить доступ к микрофону</translation>
+    </string>
+    <string name="gboard_patches_gigaam_mic_grant_summary">
+        <translation locale="en">Required to record speech locally on your device.</translation>
+        <translation locale="ru">Необходим для локальной записи речи на устройстве.</translation>
+    </string>
+    <string name="gboard_patches_gigaam_mic_granted_title">
+        <translation locale="en">Microphone permission</translation>
+        <translation locale="ru">Доступ к микрофону</translation>
+    </string>
+    <string name="gboard_patches_gigaam_mic_granted_summary">
+        <translation locale="en">Granted</translation>
+        <translation locale="ru">Разрешён</translation>
+    </string>
+    <string name="gboard_patches_gigaam_section_model">
+        <translation locale="en">GigaAM v4 Model (~237 MB)</translation>
+        <translation locale="ru">Модель GigaAM v4 (~237 МБ)</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_status_title">
+        <translation locale="en">Model status</translation>
+        <translation locale="ru">Состояние модели</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_status_ready">
+        <translation locale="en">Ready — 4 files verified (SHA-256)</translation>
+        <translation locale="ru">Готова — 4 файла проверены по SHA-256</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_status_missing">
+        <translation locale="en">Not installed</translation>
+        <translation locale="ru">Не установлена</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_status_downloading">
+        <translation locale="en">Downloading %1$d%%…</translation>
+        <translation locale="ru">Скачивание %1$d%%…</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_status_downloading_file">
+        <translation locale="en">Downloading %1$d%% · %2$s</translation>
+        <translation locale="ru">Скачивание %1$d%% · %2$s</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_status_importing">
+        <translation locale="en">Importing %1$d%%…</translation>
+        <translation locale="ru">Импорт %1$d%%…</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_status_importing_file">
+        <translation locale="en">Importing %1$d%% · %2$s</translation>
+        <translation locale="ru">Импорт %1$d%% · %2$s</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_status_verifying">
+        <translation locale="en">Verifying SHA-256 (%1$d%%)…</translation>
+        <translation locale="ru">Проверка SHA-256 (%1$d%%)…</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_status_verifying_file">
+        <translation locale="en">Verifying SHA-256 (%1$d%%) · %2$s</translation>
+        <translation locale="ru">Проверка SHA-256 (%1$d%%) · %2$s</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_status_error">
+        <translation locale="en">Error: %1$s</translation>
+        <translation locale="ru">Ошибка: %1$s</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_status_error_generic">
+        <translation locale="en">Model error</translation>
+        <translation locale="ru">Ошибка модели</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_status_banner_missing_title">
+        <translation locale="en">Model required</translation>
+        <translation locale="ru">Требуется модель</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_status_banner_missing_summary">
+        <translation locale="en">Import the folder Download/gigaam-v4-models or download from Hugging Face (~237 MB).</translation>
+        <translation locale="ru">Импортируйте папку Download/gigaam-v4-models или скачайте модель с Hugging Face (~237 МБ).</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_status_banner_error_title">
+        <translation locale="en">Model setup failed</translation>
+        <translation locale="ru">Не удалось подготовить модель</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_status_banner_busy_title">
+        <translation locale="en">Preparing model</translation>
+        <translation locale="ru">Подготовка модели</translation>
+    </string>
+    <string name="gboard_patches_gigaam_import_title">
+        <translation locale="en">Import folder from device</translation>
+        <translation locale="ru">Импортировать папку с устройства</translation>
+    </string>
+    <string name="gboard_patches_gigaam_import_summary">
+        <translation locale="en">Select Download/gigaam-v4-models</translation>
+        <translation locale="ru">Выберите папку Download/gigaam-v4-models</translation>
+    </string>
+    <string name="gboard_patches_gigaam_download_title">
+        <translation locale="en">Download model from Hugging Face (~237 MB)</translation>
+        <translation locale="ru">Скачать модель с Hugging Face (~237 МБ)</translation>
+    </string>
+    <string name="gboard_patches_gigaam_download_summary">
+        <translation locale="en">Downloads and verifies 4 model files (SHA-256).</translation>
+        <translation locale="ru">Скачивает и проверяет 4 файла модели (SHA-256).</translation>
+    </string>
+    <string name="gboard_patches_gigaam_cancel_download_title">
+        <translation locale="en">Cancel download</translation>
+        <translation locale="ru">Отменить скачивание</translation>
+    </string>
+    <string name="gboard_patches_gigaam_cancel_download_summary">
+        <translation locale="en">Stop the active model download.</translation>
+        <translation locale="ru">Остановить текущее скачивание модели.</translation>
+    </string>
+    <string name="gboard_patches_gigaam_delete_title">
+        <translation locale="en">Delete local model</translation>
+        <translation locale="ru">Удалить локальную модель</translation>
+    </string>
+    <string name="gboard_patches_gigaam_delete_summary">
+        <translation locale="en">Free ~237 MB of internal storage.</translation>
+        <translation locale="ru">Освободить ~237 МБ во внутренней памяти.</translation>
+    </string>
+    <string name="gboard_patches_gigaam_delete_failed">
+        <translation locale="en">Could not delete model files. Try again.</translation>
+        <translation locale="ru">Не удалось удалить файлы модели. Попробуйте ещё раз.</translation>
+    </string>
+    <string name="gboard_patches_gigaam_start_failed">
+        <translation locale="en">Another model operation is already running.</translation>
+        <translation locale="ru">Другая операция с моделью уже выполняется.</translation>
+    </string>
+    <string name="gboard_patches_gigaam_section_memory">
+        <translation locale="en">Memory (RAM)</translation>
+        <translation locale="ru">Память (RAM)</translation>
+    </string>
+    <string name="gboard_patches_gigaam_idle_unload_title">
+        <translation locale="en">Auto-unload from RAM</translation>
+        <translation locale="ru">Автовыгрузка из RAM</translation>
+    </string>
+    <string name="gboard_patches_gigaam_idle_immediate">
+        <translation locale="en">Immediately</translation>
+        <translation locale="ru">Сразу</translation>
+    </string>
+    <string name="gboard_patches_gigaam_idle_minutes">
+        <translation locale="en">%1$d min</translation>
+        <translation locale="ru">%1$d мин</translation>
+    </string>
 </settings-text>

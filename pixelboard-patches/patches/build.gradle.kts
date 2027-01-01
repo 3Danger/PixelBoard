@@ -1,14 +1,19 @@
 import java.io.File
+import java.util.zip.ZipFile
 import javax.inject.Inject
 import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.DuplicatesStrategy
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.language.jvm.tasks.ProcessResources
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -16,6 +21,50 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.testing.Test
 import org.gradle.jvm.tasks.Jar
 import org.gradle.process.ExecOperations
+
+@CacheableTask
+abstract class ExtractOnnxNativeLibsTask : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val aarFiles: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun extract() {
+        val aarFile = aarFiles.files.singleOrNull()
+            ?: throw GradleException(
+                "Expected a single onnxruntime-android AAR, got: ${aarFiles.files}"
+            )
+        val targetDir = outputDir.get().asFile.resolve("native-libs/arm64-v8a")
+        if (targetDir.exists()) {
+            targetDir.deleteRecursively()
+        }
+        if (!targetDir.mkdirs()) {
+            throw GradleException("Failed to create directory: $targetDir")
+        }
+        val requiredEntries = linkedMapOf(
+            "jni/arm64-v8a/libonnxruntime.so" to "libonnxruntime.so",
+            "jni/arm64-v8a/libonnxruntime4j_jni.so" to "libonnxruntime4j_jni.so",
+        )
+        ZipFile(aarFile).use { zip ->
+            requiredEntries.forEach { (entryPath, fileName) ->
+                val entry = zip.getEntry(entryPath)
+                    ?: throw GradleException("Missing $entryPath in ${aarFile.name}")
+                val outputFile = targetDir.resolve(fileName)
+                zip.getInputStream(entry).use { input ->
+                    outputFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                if (outputFile.length() == 0L) {
+                    throw GradleException("Extracted empty native library: $outputFile")
+                }
+            }
+        }
+    }
+}
 
 @CacheableTask
 abstract class GenerateTargetBindingsTask @Inject constructor(
@@ -63,6 +112,12 @@ group = "com.akshaykadam.pixelboard"
 
 val generatedPatchInfoDir = layout.buildDirectory.dir("generated/sources/patchBuildInfo/kotlin/main")
 val generatedVersionBindingsDir = layout.buildDirectory.dir("generated/sources/versionBindings/kotlin/main")
+val generatedOnnxNativeLibsDir = layout.buildDirectory.dir("generated/onnxNativeLibs")
+val onnxRuntimeAar = configurations.create("onnxRuntimeAar") {
+    isCanBeResolved = true
+    isCanBeConsumed = false
+    isTransitive = false
+}
 val bindingCompilerSourceSet = sourceSets.create("bindingCompiler") {
     java.srcDir("src/bindingCompiler/kotlin")
 }
@@ -172,12 +227,22 @@ kotlin {
     }
 }
 
+val extractOnnxNativeLibs = tasks.register<ExtractOnnxNativeLibsTask>(
+    "extractOnnxNativeLibs"
+) {
+    description = "Extracts 16 KB aligned arm64-v8a ONNX Runtime .so libraries for bundling."
+    aarFiles.from(onnxRuntimeAar)
+    outputDir.set(generatedOnnxNativeLibsDir)
+}
+
 sourceSets.named("main") {
     java.srcDir(generatedPatchInfoDir)
     java.srcDir(generatedVersionBindingsDir)
+    resources.srcDir(generatedOnnxNativeLibsDir)
 }
 
 dependencies {
+    onnxRuntimeAar("com.microsoft.onnxruntime:onnxruntime-android:1.22.0@aar")
     implementation(libs.gson)
     add(bindingCompilerSourceSet.implementationConfigurationName, libs.gson)
     add(patchMetadataSourceSet.implementationConfigurationName, libs.gson)
@@ -204,6 +269,7 @@ tasks {
     }
 
     named<ProcessResources>("processResources") {
+        dependsOn(extractOnnxNativeLibs)
         duplicatesStrategy = DuplicatesStrategy.INCLUDE
     }
 
@@ -245,7 +311,8 @@ tasks {
     named("sourcesJar") {
         dependsOn(
             generatePatchBuildInfo,
-            generateGboardVersionBindings
+            generateGboardVersionBindings,
+            extractOnnxNativeLibs
         )
     }
 
