@@ -11,6 +11,7 @@ import android.content.Context;
 import android.util.Log;
 
 import com.akshaykadam.pixelboard.extension.R;
+import com.akshaykadam.pixelboard.extension.gigaam.storage.GigaAmSettings;
 import com.akshaykadam.pixelboard.extension.settings.GboardPatchesFeatureAvailability;
 import com.akshaykadam.pixelboard.extension.settings.GboardPatchesSettingsContract;
 import com.akshaykadam.pixelboard.extension.settings.GboardSettingsText;
@@ -115,6 +116,9 @@ public final class GboardRamblerVoiceSettingsFeature
             boolean enabled) {
         try {
             GboardRamblerSettings.writeRamblerEnabled(context, enabled);
+            if (enabled) {
+                GigaAmSettings.setGigaAmSelected(context, false);
+            }
         } catch (Throwable t) {
             Log.w(TAG, "Failed to update Rambler enabled preference", t);
         }

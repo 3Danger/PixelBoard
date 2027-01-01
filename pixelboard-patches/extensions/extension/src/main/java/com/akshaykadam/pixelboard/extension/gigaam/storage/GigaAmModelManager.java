@@ -11,6 +11,7 @@ import com.akshaykadam.pixelboard.extension.gigaam.core.GigaAmModelCatalog;
 import com.akshaykadam.pixelboard.extension.gigaam.core.GigaAmModelCatalog.ModelFileSpec;
 import com.akshaykadam.pixelboard.extension.gigaam.core.ModelFileVerifier;
 import com.akshaykadam.pixelboard.extension.gigaam.engine.GigaAmEngineCoordinator;
+import com.akshaykadam.pixelboard.extension.gigaam.engine.GigaAmRemoteEngineClient;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -60,7 +61,7 @@ public final class GigaAmModelManager {
             Pattern.CASE_INSENSITIVE);
 
     private static final GigaAmModelManager INSTANCE =
-            new GigaAmModelManager(GigaAmEngineCoordinator.getInstance(), new StatFsSpaceProvider());
+            new GigaAmModelManager(null, new StatFsSpaceProvider());
 
     public interface StateListener {
         void onStateChanged(GigaAmModelState state);
@@ -301,15 +302,27 @@ public final class GigaAmModelManager {
             activeOperation = true;
             cancelRequested = false;
         }
+        final Context appContext = context.getApplicationContext() != null
+                ? context.getApplicationContext()
+                : context;
         try {
-            coordinator.setDeleting(true);
-            coordinator.unloadAllSync();
+            if (coordinator != null) {
+                coordinator.setDeleting(true);
+                coordinator.unloadAllSync();
+            } else {
+                GigaAmRemoteEngineClient.getInstance().setDeleting(appContext, true);
+                GigaAmRemoteEngineClient.getInstance().unloadAllSync(appContext);
+            }
             ModelFileVerifier.deleteModelFiles(dir);
             deleteLeftoverParts(dir);
             publishState(GigaAmModelState.notInstalled(GigaAmModelCatalog.TOTAL_EXPECTED_BYTES));
             return true;
         } finally {
-            coordinator.setDeleting(false);
+            if (coordinator != null) {
+                coordinator.setDeleting(false);
+            } else {
+                GigaAmRemoteEngineClient.getInstance().setDeleting(appContext, false);
+            }
             finishOperation();
         }
     }

@@ -13,7 +13,7 @@ import android.os.SystemClock;
 import android.view.inputmethod.EditorInfo;
 
 import com.akshaykadam.pixelboard.extension.gigaam.core.StreamingConfig;
-import com.akshaykadam.pixelboard.extension.gigaam.engine.GigaAmEngineCoordinator;
+import com.akshaykadam.pixelboard.extension.gigaam.engine.GigaAmRemoteEngineClient;
 import com.akshaykadam.pixelboard.extension.gigaam.settings.GigaAmVoiceSettingsRuntime;
 import com.akshaykadam.pixelboard.extension.gigaam.storage.GigaAmModelManager;
 import com.akshaykadam.pixelboard.extension.gigaam.storage.GigaAmSettings;
@@ -37,7 +37,7 @@ public final class GigaAmDictationRuntime {
     private static final String TAG = "GigaAmRuntime";
 
     private static final int KEYCODE_LAUNCH_VOICE_IME = -10042;
-    private static final int KEYCODE_STOP_VOICE_IME = -10043;
+    private static final int KEYCODE_STOP_VOICE_IME = -10066;
     private static final int KEYCODE_LAUNCH_JETSON_IME = -10217;
     private static final int KEYCODE_PUSH_TO_RAMBLE_DOWN = -10224;
     private static final int KEYCODE_PUSH_TO_RAMBLE_UP = -10225;
@@ -126,7 +126,7 @@ public final class GigaAmDictationRuntime {
                 && GigaAmSettings.isGigaAmSelected(context)
                 && GigaAmModelManager.getInstance().isReady(context)) {
             File modelsDir = GigaAmModelManager.getInstance().modelsDir(context);
-            GigaAmEngineCoordinator.getInstance().preWarmAsync(modelsDir);
+            GigaAmRemoteEngineClient.getInstance().preWarmAsync(context, modelsDir);
         }
     }
 
@@ -142,8 +142,8 @@ public final class GigaAmDictationRuntime {
             }
         });
         if (context != null) {
-            GigaAmEngineCoordinator.getInstance().onImeHidden(
-                    GigaAmSettings.readIdleUnloadMinutes(context));
+            GigaAmRemoteEngineClient.getInstance().onImeHidden(
+                    context, GigaAmSettings.readIdleUnloadMinutes(context));
         }
     }
 
@@ -174,11 +174,12 @@ public final class GigaAmDictationRuntime {
                 if (!EDITOR_BRIDGE.hasComposing()) {
                     return;
                 }
-                boolean cursorAtComposingEnd = candidatesStart >= 0
-                        && candidatesEnd >= 0
-                        && newSelStart == newSelEnd
-                        && newSelStart == candidatesEnd;
-                if (!cursorAtComposingEnd) {
+                // Only detach immediately when the user creates a non-empty text selection.
+                // Editors like Compose/Flutter/WebView frequently report candidatesStart == -1
+                // after setComposingText(); GigaAmTextEditorBridge safely verifies text before
+                // the cursor on every update/commit so collapsed cursor jumps never delete
+                // unrelated user text.
+                if (newSelStart != newSelEnd) {
                     InputMethodService target = service != null ? service : serviceRef.get();
                     EDITOR_BRIDGE.onExternalSelectionChanged(
                             target != null ? target.getCurrentInputConnection() : null);
@@ -199,7 +200,10 @@ public final class GigaAmDictationRuntime {
                 cancelActiveSessionAndDismiss();
             }
         });
-        GigaAmEngineCoordinator.getInstance().onTrimMemory();
+        Context context = service != null ? service : resolveAnyContext();
+        if (context != null) {
+            GigaAmRemoteEngineClient.getInstance().onTrimMemory(context);
+        }
     }
 
     public static void onDestroy(final InputMethodService service) {
@@ -216,8 +220,8 @@ public final class GigaAmDictationRuntime {
             }
         });
         if (context != null) {
-            GigaAmEngineCoordinator.getInstance().onImeHidden(
-                    GigaAmSettings.readIdleUnloadMinutes(context));
+            GigaAmRemoteEngineClient.getInstance().onImeHidden(
+                    context, GigaAmSettings.readIdleUnloadMinutes(context));
         }
     }
 
@@ -228,7 +232,7 @@ public final class GigaAmDictationRuntime {
         Context context = resolveAnyContext();
         boolean selected = GigaAmSettings.isGigaAmSelected(context);
         if (keyCode == KEYCODE_STOP_VOICE_IME) {
-            if (!selected && !sessionActiveFlag && !overlayVisibleFlag) {
+            if (!sessionActiveFlag && !overlayVisibleFlag) {
                 return false;
             }
             runOnMain(new Runnable() {
@@ -312,6 +316,9 @@ public final class GigaAmDictationRuntime {
             return;
         }
 
+        final Context appContext = service.getApplicationContext() != null
+                ? service.getApplicationContext()
+                : service;
         final File modelsDir = GigaAmModelManager.getInstance().modelsDir(service);
         EditorInfo info = currentEditorInfo != null
                 ? currentEditorInfo
@@ -320,8 +327,8 @@ public final class GigaAmDictationRuntime {
 
         final long sessionGeneration = activeSessionGeneration.incrementAndGet();
         final AtomicReference<GigaAmStreamingSession> sessionRef = new AtomicReference<>();
-        final GigaAmEngineCoordinator.CancellationCheck cancellationCheck =
-                new GigaAmEngineCoordinator.CancellationCheck() {
+        final GigaAmRemoteEngineClient.CancellationCheck cancellationCheck =
+                new GigaAmRemoteEngineClient.CancellationCheck() {
                     @Override
                     public boolean isCancelled() {
                         GigaAmStreamingSession current = sessionRef.get();
@@ -333,14 +340,14 @@ public final class GigaAmDictationRuntime {
                 new GigaAmStreamingSession.EngineBridge() {
                     @Override
                     public float evaluateVad(float[] frame512, boolean resetFirst) throws Exception {
-                        return GigaAmEngineCoordinator.getInstance()
-                                .evaluateVad(modelsDir, frame512, resetFirst, cancellationCheck);
+                        return GigaAmRemoteEngineClient.getInstance().evaluateVad(
+                                appContext, modelsDir, frame512, resetFirst, cancellationCheck);
                     }
 
                     @Override
                     public String transcribe(float[] samples) throws Exception {
-                        return GigaAmEngineCoordinator.getInstance()
-                                .transcribe(modelsDir, samples, cancellationCheck);
+                        return GigaAmRemoteEngineClient.getInstance().transcribe(
+                                appContext, modelsDir, samples, cancellationCheck);
                     }
                 };
         GigaAmStreamingSession.SessionListener listener =
@@ -470,6 +477,7 @@ public final class GigaAmDictationRuntime {
         clearActiveSessionState();
         if (session != null) {
             session.cancel();
+            GigaAmRemoteEngineClient.getInstance().cancelInFlight();
         }
         InputMethodService service = serviceRef.get();
         EDITOR_BRIDGE.onSessionCancelled(

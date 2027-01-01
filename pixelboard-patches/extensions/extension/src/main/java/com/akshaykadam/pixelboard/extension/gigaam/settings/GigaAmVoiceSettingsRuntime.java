@@ -7,11 +7,13 @@ import android.util.Log;
 import android.view.View;
 
 import com.akshaykadam.pixelboard.extension.R;
+import com.akshaykadam.pixelboard.extension.advancedvoice.GboardAdvancedVoiceSettings;
 import com.akshaykadam.pixelboard.extension.gigaam.storage.GigaAmModelManager;
 import com.akshaykadam.pixelboard.extension.gigaam.storage.GigaAmModelState;
 import com.akshaykadam.pixelboard.extension.gigaam.storage.GigaAmSettings;
 import com.akshaykadam.pixelboard.extension.keyboard.GboardAiVoiceSettingsGroupFeature;
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerSettings;
+import com.akshaykadam.pixelboard.extension.settings.GboardPatchesSettings;
 import com.akshaykadam.pixelboard.extension.settings.GboardPatchesSettingsActivity;
 import com.akshaykadam.pixelboard.extension.settings.GboardSettingsText;
 
@@ -321,6 +323,11 @@ public final class GigaAmVoiceSettingsRuntime {
                 }
                 try {
                     GigaAmSettings.setGigaAmSelected(appContext, true);
+                    try {
+                        GboardAdvancedVoiceSettings.writeEnabled(
+                                GboardPatchesSettings.preferences(appContext), true);
+                    } catch (Throwable ignored) {
+                    }
                     GboardRamblerSettings.writeRamblerEnabled(appContext, false);
                     Object currentRambler = ramblerRef.get();
                     Object currentStandard = standardRef.get();

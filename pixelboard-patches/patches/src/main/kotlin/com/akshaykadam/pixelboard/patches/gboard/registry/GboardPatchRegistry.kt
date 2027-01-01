@@ -114,9 +114,9 @@ val gboardPackageRenamePatch = gboardPublicResourcePatch(
 
     val appDisplayName = stringOption(
         key = "app_display_name",
-        default = "PixelBoard GigaAM",
+        default = "GigaBoard",
         values = linkedMapOf(
-            "PixelBoard GigaAM" to "PixelBoard GigaAM",
+            "GigaBoard" to "GigaBoard",
             "PixelBoard" to "PixelBoard",
             "Gboard" to "Gboard",
             "Gboard Dev" to "Gboard Dev",

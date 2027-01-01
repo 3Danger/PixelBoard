@@ -58,7 +58,7 @@ public final class GigaAmV4RnntEngine implements AutoCloseable {
         try (OrtSession.SessionOptions options = new OrtSession.SessionOptions()) {
             options.setIntraOpNumThreads(intraOpThreads);
             options.setInterOpNumThreads(1);
-            options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
+            options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT);
             OrtSession loadedEncoder =
                     environment.createSession(encoderFile.getAbsolutePath(), options);
             OrtSession loadedAdvance =

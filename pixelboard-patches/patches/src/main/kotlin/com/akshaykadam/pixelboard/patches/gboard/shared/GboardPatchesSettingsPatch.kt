@@ -756,7 +756,7 @@ internal fun Element.setAndroidAttribute(localName: String, value: String) {
     }
 }
 
-internal const val PIXELBOARD_SETTINGS_TITLE = "PixelBoard Settings"
+internal const val PIXELBOARD_SETTINGS_TITLE = "GigaBoard Settings"
 internal const val PIXELBOARD_SPELL_CHECKER_LABEL = "PixelBoard Spell Checker"
 internal const val PIXELBOARD_SPELL_CHECKER_SETTINGS_LABEL = "PixelBoard Spell Checker Settings"
 internal const val GBOARD_SETTINGS_ACTIVITY_CLASS =

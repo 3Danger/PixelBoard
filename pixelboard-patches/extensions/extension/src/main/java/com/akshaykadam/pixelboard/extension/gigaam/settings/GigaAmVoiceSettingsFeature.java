@@ -10,10 +10,12 @@ import android.os.Looper;
 import android.util.Log;
 
 import com.akshaykadam.pixelboard.extension.R;
+import com.akshaykadam.pixelboard.extension.advancedvoice.GboardAdvancedVoiceSettings;
 import com.akshaykadam.pixelboard.extension.gigaam.storage.GigaAmModelManager;
 import com.akshaykadam.pixelboard.extension.gigaam.storage.GigaAmModelState;
 import com.akshaykadam.pixelboard.extension.gigaam.storage.GigaAmSettings;
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerSettings;
+import com.akshaykadam.pixelboard.extension.settings.GboardPatchesSettings;
 import com.akshaykadam.pixelboard.extension.settings.GboardPatchesSettingsContract;
 import com.akshaykadam.pixelboard.extension.settings.GboardSettingsText;
 
@@ -252,6 +254,11 @@ public final class GigaAmVoiceSettingsFeature
         try {
             GigaAmSettings.setGigaAmSelected(context, enabled);
             if (enabled) {
+                try {
+                    GboardAdvancedVoiceSettings.writeEnabled(
+                            GboardPatchesSettings.preferences(context), true);
+                } catch (Throwable ignored) {
+                }
                 GboardRamblerSettings.writeRamblerEnabled(context, false);
             }
         } catch (Throwable t) {
