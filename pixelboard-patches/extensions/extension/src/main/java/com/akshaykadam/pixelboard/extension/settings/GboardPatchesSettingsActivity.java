@@ -81,6 +81,10 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.VideoView;
 import com.akshaykadam.pixelboard.extension.advancedvoice.GboardAdvancedVoiceSettings;
+import com.akshaykadam.pixelboard.extension.gigaam.settings.GigaAmVoiceSettingsFeature;
+import com.akshaykadam.pixelboard.extension.gigaam.settings.GigaAmVoiceSettingsRuntime;
+import com.akshaykadam.pixelboard.extension.gigaam.storage.GigaAmModelManager;
+import com.akshaykadam.pixelboard.extension.gigaam.storage.GigaAmSettings;
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerSettings;
 import com.akshaykadam.pixelboard.extension.translate.GboardTranslateClipboardRuntime;
 import com.akshaykadam.pixelboard.extension.writingtools.GboardAiWritingToolsSettings;
@@ -3219,8 +3223,18 @@ public final class GboardPatchesSettingsActivity extends Activity
                 ramblerEnabled,
                 value -> {
                     GboardRamblerSettings.writeRamblerEnabled(context, value);
+                    if (value) {
+                        GigaAmSettings.setGigaAmSelected(context, false);
+                    }
                     renderCurrentScreenSafely();
                 }));
+
+        ramblerRows.add(new GboardPatchesSettingsContract.NavigationRow(
+                GboardSettingsText.get(context, R.string.gboard_patches_gigaam_title),
+                GigaAmVoiceSettingsRuntime.formatSelectorSummary(
+                        context, GigaAmModelManager.getInstance().getState(context)),
+                true,
+                () -> openFeature(new GigaAmVoiceSettingsFeature(context))));
 
         List<GboardPatchesSettingsContract.Row> uiRows =
                 new ArrayList<GboardPatchesSettingsContract.Row>();

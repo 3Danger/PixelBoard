@@ -43,6 +43,8 @@ public final class GigaAmVoiceSettingsRuntime {
     private static final Pattern KEY_LIKE_PATTERN = Pattern.compile("^[a-z0-9_.-]+$");
     private static final Map<Class<?>, Method> SET_CHECKED_CACHE =
             new ConcurrentHashMap<Class<?>, Method>();
+    private static final Map<Class<?>, Method> ADD_PREFERENCE_CACHE =
+            new ConcurrentHashMap<Class<?>, Method>();
     private static final Map<Class<?>, Method> EXTRA_WIDGET_LISTENER_CACHE =
             new ConcurrentHashMap<Class<?>, Method>();
     private static final Map<Class<?>, Method> SET_TITLE_CACHE =
@@ -222,7 +224,7 @@ public final class GigaAmVoiceSettingsRuntime {
         }
     }
 
-    static String formatSelectorSummary(Context context, GigaAmModelState state) {
+    public static String formatSelectorSummary(Context context, GigaAmModelState state) {
         if (state == null) {
             return GboardSettingsText.get(
                     context, R.string.gboard_patches_gigaam_selector_summary_missing);
@@ -1215,40 +1217,59 @@ public final class GigaAmVoiceSettingsRuntime {
             Object parentGroup,
             Object gigaAmPref,
             Class<?> prefBaseClass) {
-        Method exact = findAssignableSingleArgMethod(
-                parentGroup.getClass(), "addPreference", gigaAmPref.getClass(), boolean.class);
-        if (exact != null) {
+        Class<?> groupClass = parentGroup.getClass();
+        Method cached = ADD_PREFERENCE_CACHE.get(groupClass);
+        if (cached != null) {
             try {
-                exact.setAccessible(true);
-                Object result = exact.invoke(parentGroup, gigaAmPref);
-                if (Boolean.TRUE.equals(result)
-                        || groupContainsIdentity(parentGroup, gigaAmPref, prefBaseClass)) {
+                cached.setAccessible(true);
+                cached.invoke(parentGroup, gigaAmPref);
+                if (groupContainsIdentity(parentGroup, gigaAmPref, prefBaseClass)) {
                     return true;
                 }
             } catch (Throwable ignored) {
             }
         }
-        for (Class<?> c = parentGroup.getClass(); c != null && c != Object.class && c != prefBaseClass; c = c.getSuperclass()) {
-            for (Method method : c.getDeclaredMethods()) {
-                int mods = method.getModifiers();
-                if (Modifier.isStatic(mods) || !Modifier.isPublic(mods)) {
-                    continue;
+        Method exact = findAssignableSingleArgMethod(
+                groupClass, "addPreference", gigaAmPref.getClass(), null);
+        if (exact != null
+                && (exact.getReturnType() == boolean.class || exact.getReturnType() == void.class)) {
+            try {
+                exact.setAccessible(true);
+                Object result = exact.invoke(parentGroup, gigaAmPref);
+                if (Boolean.TRUE.equals(result)
+                        || groupContainsIdentity(parentGroup, gigaAmPref, prefBaseClass)) {
+                    ADD_PREFERENCE_CACHE.put(groupClass, exact);
+                    return true;
                 }
-                if (method.getReturnType() != boolean.class) {
-                    continue;
-                }
-                Class<?>[] params = method.getParameterTypes();
-                if (params.length != 1 || !params[0].isAssignableFrom(gigaAmPref.getClass())) {
-                    continue;
-                }
-                try {
-                    method.setAccessible(true);
-                    Object result = method.invoke(parentGroup, gigaAmPref);
-                    if (Boolean.TRUE.equals(result)
-                            && groupContainsIdentity(parentGroup, gigaAmPref, prefBaseClass)) {
-                        return true;
+            } catch (Throwable ignored) {
+            }
+        }
+        // R8 may shrink PreferenceGroup.addPreference(Preference):boolean to void when callers
+        // ignore the return value; probe boolean-returning methods first, then void-returning ones.
+        Class<?>[] returnTypes = new Class<?>[]{boolean.class, void.class};
+        for (Class<?> expectedReturn : returnTypes) {
+            for (Class<?> c = groupClass; c != null && c != Object.class && c != prefBaseClass; c = c.getSuperclass()) {
+                for (Method method : c.getDeclaredMethods()) {
+                    int mods = method.getModifiers();
+                    if (Modifier.isStatic(mods) || !Modifier.isPublic(mods)) {
+                        continue;
                     }
-                } catch (Throwable ignored) {
+                    if (method.getReturnType() != expectedReturn) {
+                        continue;
+                    }
+                    Class<?>[] params = method.getParameterTypes();
+                    if (params.length != 1 || !params[0].isAssignableFrom(gigaAmPref.getClass())) {
+                        continue;
+                    }
+                    try {
+                        method.setAccessible(true);
+                        method.invoke(parentGroup, gigaAmPref);
+                        if (groupContainsIdentity(parentGroup, gigaAmPref, prefBaseClass)) {
+                            ADD_PREFERENCE_CACHE.put(groupClass, method);
+                            return true;
+                        }
+                    } catch (Throwable ignored) {
+                    }
                 }
             }
         }
