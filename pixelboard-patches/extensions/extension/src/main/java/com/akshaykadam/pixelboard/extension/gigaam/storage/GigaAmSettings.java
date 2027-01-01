@@ -3,15 +3,17 @@ package com.akshaykadam.pixelboard.extension.gigaam.storage;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.akshaykadam.pixelboard.extension.gigaam.core.GigaAmModelCatalog;
 import com.akshaykadam.pixelboard.extension.settings.GboardPatchesSettings;
 
 import java.util.Map;
 
-/** Persistent settings for the offline GigaAM v4 RNN-T voice input backend. */
+/** Persistent settings for the offline GigaAM voice input backend. */
 public final class GigaAmSettings {
     public static final String PREF_KEY_GIGAAM_SELECTED = "pref_gigaam_v4_selected";
     public static final String PREF_KEY_GIGAAM_IDLE_UNLOAD_MINUTES =
             "pref_gigaam_v4_idle_unload_minutes";
+    public static final String PREF_KEY_GIGAAM_MODEL_ID = "pref_gigaam_model_id";
 
     public static final boolean DEFAULT_GIGAAM_SELECTED = false;
     public static final int DEFAULT_IDLE_UNLOAD_MINUTES = 5;
@@ -125,5 +127,45 @@ public final class GigaAmSettings {
             }
         }
         return DEFAULT_IDLE_UNLOAD_MINUTES;
+    }
+
+    public static String readSelectedModelId(Context context) {
+        if (context == null) {
+            return GigaAmModelCatalog.DEFAULT_MODEL_ID;
+        }
+        try {
+            return readSelectedModelId(GboardPatchesSettings.preferences(context));
+        } catch (Throwable ignored) {
+            return GigaAmModelCatalog.DEFAULT_MODEL_ID;
+        }
+    }
+
+    public static String readSelectedModelId(SharedPreferences preferences) {
+        if (preferences == null) {
+            return GigaAmModelCatalog.DEFAULT_MODEL_ID;
+        }
+        Object raw = preferences.getAll().get(PREF_KEY_GIGAAM_MODEL_ID);
+        if (raw instanceof String) {
+            return GigaAmModelCatalog.resolveProfileOrDefault(((String) raw).trim()).getId();
+        }
+        return GigaAmModelCatalog.DEFAULT_MODEL_ID;
+    }
+
+    public static boolean writeSelectedModelId(Context context, String modelId) {
+        if (context == null) {
+            return false;
+        }
+        return writeSelectedModelId(GboardPatchesSettings.preferences(context), modelId);
+    }
+
+    public static boolean writeSelectedModelId(SharedPreferences preferences, String modelId) {
+        if (preferences == null) {
+            return false;
+        }
+        String sanitized = GigaAmModelCatalog.resolveProfileOrDefault(
+                modelId == null ? null : modelId.trim()).getId();
+        return preferences.edit()
+                .putString(PREF_KEY_GIGAAM_MODEL_ID, sanitized)
+                .commit();
     }
 }

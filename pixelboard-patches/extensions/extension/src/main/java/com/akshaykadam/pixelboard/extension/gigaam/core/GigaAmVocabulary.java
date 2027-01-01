@@ -21,6 +21,8 @@ import java.util.List;
  */
 public final class GigaAmVocabulary {
     public static final String WORD_SEPARATOR = "\u2581";
+    public static final String BLANK_TOKEN = "<blk>";
+    public static final String UNK_TOKEN = "<unk>";
     public static final int DEFAULT_RNNT_BLANK_ID = 1024;
 
     private final List<String> tokens;
@@ -59,7 +61,7 @@ public final class GigaAmVocabulary {
 
     /**
      * Renders RNN-T token IDs while preserving {@code lastIndex} (e.g. {@code Ь} at 1023),
-     * skipping {@code blankId}, negative padding, and out-of-range IDs.
+     * skipping {@code blankId}, {@code <unk>}, {@code <blk>}, negative padding, and out-of-range IDs.
      */
     public String renderRnnt(int[] tokenIds) {
         if (tokenIds == null || tokenIds.length == 0) {
@@ -71,7 +73,11 @@ public final class GigaAmVocabulary {
             if (tokenId < 0 || tokenId >= count || tokenId == blankId) {
                 continue;
             }
-            builder.append(tokens.get(tokenId));
+            String token = tokens.get(tokenId);
+            if (isSpecialToken(token)) {
+                continue;
+            }
+            builder.append(token);
         }
         return builder.toString().replace(WORD_SEPARATOR, " ").trim();
     }
@@ -93,9 +99,46 @@ public final class GigaAmVocabulary {
             if (tokenId < 0 || tokenId >= count || tokenId == blankId) {
                 continue;
             }
-            builder.append(tokens.get(tokenId));
+            String token = tokens.get(tokenId);
+            if (isSpecialToken(token)) {
+                continue;
+            }
+            builder.append(token);
         }
         return builder.toString().replace(WORD_SEPARATOR, " ").trim();
+    }
+
+    /**
+     * Greedy CTC collapse: collapses consecutive identical frame token IDs (updating
+     * {@code prevTokenId} on every frame including blanks), then skips {@code blankId},
+     * out-of-range IDs, {@code <unk>}, and {@code <blk>}.
+     */
+    public String renderCtc(int[] frameTokenIds) {
+        if (frameTokenIds == null || frameTokenIds.length == 0) {
+            return "";
+        }
+        StringBuilder builder = new StringBuilder();
+        int count = tokens.size();
+        int prevTokenId = Integer.MIN_VALUE;
+        for (int tokenId : frameTokenIds) {
+            if (tokenId == prevTokenId) {
+                continue;
+            }
+            prevTokenId = tokenId;
+            if (tokenId < 0 || tokenId >= count || tokenId == blankId) {
+                continue;
+            }
+            String token = tokens.get(tokenId);
+            if (isSpecialToken(token)) {
+                continue;
+            }
+            builder.append(token);
+        }
+        return builder.toString().replace(WORD_SEPARATOR, " ").trim();
+    }
+
+    private static boolean isSpecialToken(String token) {
+        return UNK_TOKEN.equals(token) || BLANK_TOKEN.equals(token);
     }
 
     public static GigaAmVocabulary parse(String content) {
@@ -131,15 +174,22 @@ public final class GigaAmVocabulary {
 
     private static GigaAmVocabulary parseReader(BufferedReader reader) throws IOException {
         List<String> parsed = new ArrayList<String>();
+        int detectedBlankId = -1;
         String rawLine;
         while ((rawLine = reader.readLine()) != null) {
             String line = stripTrailingCr(rawLine);
             if (isBlank(line)) {
                 continue;
             }
-            parsed.add(parseEntry(line, parsed.size()));
+            int expectedIndex = parsed.size();
+            String token = parseEntry(line, expectedIndex);
+            if (BLANK_TOKEN.equals(token) && detectedBlankId < 0) {
+                detectedBlankId = expectedIndex;
+            }
+            parsed.add(token);
         }
-        return new GigaAmVocabulary(parsed);
+        int blankId = detectedBlankId >= 0 ? detectedBlankId : parsed.size();
+        return new GigaAmVocabulary(parsed, blankId);
     }
 
     private static String parseEntry(String line, int expectedIndex) {

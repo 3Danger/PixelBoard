@@ -9,11 +9,13 @@ import android.provider.DocumentsContract;
 
 import com.akshaykadam.pixelboard.extension.gigaam.core.GigaAmModelCatalog;
 import com.akshaykadam.pixelboard.extension.gigaam.core.GigaAmModelCatalog.ModelFileSpec;
+import com.akshaykadam.pixelboard.extension.gigaam.core.GigaAmModelCatalog.ModelProfile;
 import com.akshaykadam.pixelboard.extension.gigaam.core.ModelFileVerifier;
 import com.akshaykadam.pixelboard.extension.gigaam.engine.GigaAmEngineCoordinator;
 import com.akshaykadam.pixelboard.extension.gigaam.engine.GigaAmRemoteEngineClient;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -106,6 +108,7 @@ public final class GigaAmModelManager {
     private final CopyOnWriteArrayList<StateListener> listeners = new CopyOnWriteArrayList<>();
 
     private final Object lock = new Object();
+    private volatile String activeModelId = GigaAmModelCatalog.DEFAULT_MODEL_ID;
     private volatile GigaAmModelState currentState =
             GigaAmModelState.notInstalled(GigaAmModelCatalog.TOTAL_EXPECTED_BYTES);
     private volatile boolean activeOperation;
@@ -142,75 +145,124 @@ public final class GigaAmModelManager {
         }
     }
 
-    public File modelsDir(Context context) {
+    public ModelProfile selectedProfile(Context context) {
+        String modelId = GigaAmSettings.readSelectedModelId(context);
+        return GigaAmModelCatalog.resolveProfileOrDefault(modelId);
+    }
+
+    public File rootModelsDir(Context context) {
         Context appContext = resolveContext(context);
         return new File(appContext.getFilesDir(), MODELS_DIR_NAME);
+    }
+
+    public File modelsDir(Context context, ModelProfile profile) {
+        ModelProfile resolved = profile != null ? profile : GigaAmModelCatalog.defaultProfile();
+        File root = rootModelsDir(context);
+        if (resolved.getSubdirName().isEmpty()) {
+            return root;
+        }
+        return new File(root, resolved.getSubdirName());
+    }
+
+    public File modelsDir(Context context) {
+        return modelsDir(context, selectedProfile(context));
     }
 
     public boolean isBusy() {
         return activeOperation;
     }
 
-    public boolean isReady(Context context) {
-        if (context == null || activeOperation) {
+    public boolean isProfileReady(Context context, ModelProfile profile) {
+        if (context == null || profile == null) {
             return false;
         }
-        return ModelFileVerifier.areAllFilesReady(modelsDir(context));
+        return ModelFileVerifier.areAllFilesReady(modelsDir(context, profile), profile.getFiles());
+    }
+
+    public boolean isReady(Context context) {
+        if (context == null) {
+            return false;
+        }
+        ModelProfile profile = selectedProfile(context);
+        if (activeOperation && profile.getId().equals(activeModelId)) {
+            return false;
+        }
+        return isProfileReady(context, profile);
     }
 
     public GigaAmModelState getState(Context context) {
-        if (activeOperation || context == null) {
+        if (context == null) {
             return currentState;
         }
-        boolean ready = ModelFileVerifier.areAllFilesReady(modelsDir(context));
+        ModelProfile profile = selectedProfile(context);
+        if (activeOperation && profile.getId().equals(activeModelId)) {
+            return currentState;
+        }
+        long totalBytes = profile.getTotalExpectedBytes();
+        boolean ready = ModelFileVerifier.areAllFilesReady(
+                modelsDir(context, profile), profile.getFiles());
         if (ready) {
-            GigaAmModelState readyState =
-                    GigaAmModelState.ready(GigaAmModelCatalog.TOTAL_EXPECTED_BYTES);
-            currentState = readyState;
+            GigaAmModelState readyState = GigaAmModelState.ready(totalBytes);
+            synchronized (lock) {
+                if (!activeOperation) {
+                    activeModelId = profile.getId();
+                    currentState = readyState;
+                }
+            }
             return readyState;
         }
-        GigaAmModelState snapshot = currentState;
-        if (snapshot.getStatus() == GigaAmModelState.Status.ERROR) {
-            return snapshot;
+        synchronized (lock) {
+            if (activeOperation && profile.getId().equals(activeModelId)) {
+                return currentState;
+            }
+            if (profile.getId().equals(activeModelId)
+                    && currentState.getStatus() == GigaAmModelState.Status.ERROR) {
+                return currentState;
+            }
+            GigaAmModelState notInstalled = GigaAmModelState.notInstalled(totalBytes);
+            if (!activeOperation) {
+                activeModelId = profile.getId();
+                currentState = notInstalled;
+            }
+            return notInstalled;
         }
-        GigaAmModelState notInstalled =
-                GigaAmModelState.notInstalled(GigaAmModelCatalog.TOTAL_EXPECTED_BYTES);
-        currentState = notInstalled;
-        return notInstalled;
     }
 
     public boolean startDownload(Context context) {
         if (context == null) {
             return false;
         }
-        final File dir = modelsDir(context);
+        final ModelProfile profile = selectedProfile(context);
+        final File rootDir = rootModelsDir(context);
+        final File dir = modelsDir(context, profile);
+        final long totalBytes = profile.getTotalExpectedBytes();
         final GigaAmModelState initialState = GigaAmModelState.downloading(
-                "", 0L, GigaAmModelCatalog.TOTAL_EXPECTED_BYTES);
+                "", 0L, totalBytes);
         synchronized (lock) {
             if (activeOperation) {
                 return false;
             }
             activeOperation = true;
             cancelRequested = false;
+            activeModelId = profile.getId();
             currentState = initialState;
         }
         notifyListeners(initialState);
         synchronized (lock) {
             if (cancelRequested) {
                 activeOperation = false;
-                currentState = GigaAmModelState.notInstalled(
-                        GigaAmModelCatalog.TOTAL_EXPECTED_BYTES);
+                currentState = GigaAmModelState.notInstalled(totalBytes);
             } else {
                 activeFuture = executor.submit(new Runnable() {
                     @Override
                     public void run() {
-                        runDownload(dir);
+                        runDownload(rootDir, dir, profile);
                     }
                 });
                 return true;
             }
         }
-        notifyListeners(GigaAmModelState.notInstalled(GigaAmModelCatalog.TOTAL_EXPECTED_BYTES));
+        notifyListeners(GigaAmModelState.notInstalled(totalBytes));
         return true;
     }
 
@@ -242,34 +294,36 @@ public final class GigaAmModelManager {
             return false;
         }
         final Context appContext = resolveContext(context);
-        final File dir = modelsDir(appContext);
+        final ModelProfile profile = selectedProfile(appContext);
+        final File dir = modelsDir(appContext, profile);
+        final long totalBytes = profile.getTotalExpectedBytes();
         final GigaAmModelState initialState = GigaAmModelState.importing(
-                "", 0L, GigaAmModelCatalog.TOTAL_EXPECTED_BYTES);
+                "", 0L, totalBytes);
         synchronized (lock) {
             if (activeOperation) {
                 return false;
             }
             activeOperation = true;
             cancelRequested = false;
+            activeModelId = profile.getId();
             currentState = initialState;
         }
         notifyListeners(initialState);
         synchronized (lock) {
             if (cancelRequested) {
                 activeOperation = false;
-                currentState = GigaAmModelState.notInstalled(
-                        GigaAmModelCatalog.TOTAL_EXPECTED_BYTES);
+                currentState = GigaAmModelState.notInstalled(totalBytes);
             } else {
                 activeFuture = executor.submit(new Runnable() {
                     @Override
                     public void run() {
-                        runImport(appContext, dir, treeUri);
+                        runImport(appContext, dir, profile, treeUri);
                     }
                 });
                 return true;
             }
         }
-        notifyListeners(GigaAmModelState.notInstalled(GigaAmModelCatalog.TOTAL_EXPECTED_BYTES));
+        notifyListeners(GigaAmModelState.notInstalled(totalBytes));
         return true;
     }
 
@@ -277,7 +331,8 @@ public final class GigaAmModelManager {
         if (context == null) {
             return false;
         }
-        File dir = modelsDir(context);
+        ModelProfile profile = selectedProfile(context);
+        File dir = modelsDir(context, profile);
         Future<?> runningFuture;
         synchronized (lock) {
             runningFuture = activeOperation ? activeFuture : null;
@@ -301,6 +356,7 @@ public final class GigaAmModelManager {
             }
             activeOperation = true;
             cancelRequested = false;
+            activeModelId = profile.getId();
         }
         final Context appContext = context.getApplicationContext() != null
                 ? context.getApplicationContext()
@@ -313,9 +369,9 @@ public final class GigaAmModelManager {
                 GigaAmRemoteEngineClient.getInstance().setDeleting(appContext, true);
                 GigaAmRemoteEngineClient.getInstance().unloadAllSync(appContext);
             }
-            ModelFileVerifier.deleteModelFiles(dir);
-            deleteLeftoverParts(dir);
-            publishState(GigaAmModelState.notInstalled(GigaAmModelCatalog.TOTAL_EXPECTED_BYTES));
+            ModelFileVerifier.deleteModelFiles(dir, profile.getFiles());
+            deleteLeftoverParts(dir, profile.getFiles());
+            publishState(GigaAmModelState.notInstalled(profile.getTotalExpectedBytes()));
             return true;
         } finally {
             if (coordinator != null) {
@@ -327,10 +383,11 @@ public final class GigaAmModelManager {
         }
     }
 
-    private void runDownload(File dir) {
-        long totalBytes = GigaAmModelCatalog.TOTAL_EXPECTED_BYTES;
+    private void runDownload(File rootDir, File dir, ModelProfile profile) {
+        long totalBytes = profile.getTotalExpectedBytes();
         long completedBytes = 0L;
         String currentName = "";
+        List<ModelFileSpec> profileFiles = profile.getFiles();
         try {
             if (!ensureDirectory(dir)) {
                 publishState(GigaAmModelState.error(
@@ -338,7 +395,7 @@ public final class GigaAmModelManager {
                 return;
             }
             List<ModelFileSpec> pending = new ArrayList<>();
-            for (ModelFileSpec spec : GigaAmModelCatalog.V4_RNNT_FILES) {
+            for (ModelFileSpec spec : profileFiles) {
                 if (cancelRequested) {
                     publishState(GigaAmModelState.notInstalled(totalBytes));
                     return;
@@ -368,6 +425,12 @@ public final class GigaAmModelManager {
                     publishState(GigaAmModelState.notInstalled(totalBytes));
                     return;
                 }
+                if (!profile.isDefault() && reuseSharedVadIfVerified(rootDir, dir, spec)) {
+                    completedBytes += spec.getExpectedBytes();
+                    publishState(GigaAmModelState.downloading(
+                            currentName, completedBytes, totalBytes));
+                    continue;
+                }
                 AttemptStatus status = downloadFile(dir, spec, completedBytes, totalBytes);
                 if (status == AttemptStatus.CANCELLED) {
                     publishState(GigaAmModelState.notInstalled(totalBytes));
@@ -381,7 +444,7 @@ public final class GigaAmModelManager {
                 completedBytes += spec.getExpectedBytes();
             }
 
-            if (ModelFileVerifier.areAllFilesReady(dir)) {
+            if (ModelFileVerifier.areAllFilesReady(dir, profileFiles)) {
                 publishState(GigaAmModelState.ready(totalBytes));
             } else {
                 publishState(GigaAmModelState.error(
@@ -393,6 +456,49 @@ public final class GigaAmModelManager {
         } finally {
             clearActiveConnection();
             finishOperation();
+        }
+    }
+
+    private boolean reuseSharedVadIfVerified(File rootDir, File targetDir, ModelFileSpec spec) {
+        if (!GigaAmModelCatalog.SILERO_VAD.getName().equals(spec.getName())) {
+            return false;
+        }
+        File sourceVad = new File(rootDir, spec.getName());
+        if (!isVerifiedFile(sourceVad, spec)) {
+            return false;
+        }
+        File part = partFileFor(targetDir, spec);
+        File target = new File(targetDir, spec.getName());
+        try (FileInputStream input = new FileInputStream(sourceVad);
+                FileOutputStream output = new FileOutputStream(part, false)) {
+            byte[] buffer = new byte[BUFFER_SIZE_BYTES];
+            long written = 0L;
+            int read;
+            while ((read = input.read(buffer)) >= 0) {
+                if (cancelRequested) {
+                    deleteFileQuietly(part);
+                    return false;
+                }
+                if (read == 0) {
+                    continue;
+                }
+                if (read > spec.getExpectedBytes() - written) {
+                    deleteFileQuietly(part);
+                    return false;
+                }
+                output.write(buffer, 0, read);
+                written += read;
+            }
+            output.flush();
+        } catch (IOException e) {
+            deleteFileQuietly(part);
+            return false;
+        }
+        try {
+            return ModelFileVerifier.promotePartFile(part, target, spec);
+        } catch (IOException e) {
+            deleteFileQuietly(part);
+            return false;
         }
     }
 
@@ -629,10 +735,11 @@ public final class GigaAmModelManager {
         return promoted;
     }
 
-    private void runImport(Context appContext, File dir, Uri treeUri) {
-        long totalBytes = GigaAmModelCatalog.TOTAL_EXPECTED_BYTES;
+    private void runImport(Context appContext, File dir, ModelProfile profile, Uri treeUri) {
+        long totalBytes = profile.getTotalExpectedBytes();
         long copiedBytes = 0L;
         String currentName = "";
+        List<ModelFileSpec> profileFiles = profile.getFiles();
         try {
             if (!ensureDirectory(dir)) {
                 publishState(GigaAmModelState.error(
@@ -640,10 +747,10 @@ public final class GigaAmModelManager {
                 return;
             }
             ContentResolver resolver = appContext.getContentResolver();
-            List<ImportEntry> matched = queryMatchingTreeFiles(resolver, treeUri);
+            List<ImportEntry> matched = queryMatchingTreeFiles(resolver, treeUri, profile);
             if (matched.isEmpty()) {
                 publishState(GigaAmModelState.error(
-                        "No GigaAM v4 model files found in selected folder",
+                        "No " + profile.getShortName() + " model files found in selected folder",
                         "", 0L, totalBytes));
                 return;
             }
@@ -700,7 +807,7 @@ public final class GigaAmModelManager {
             }
 
             List<String> missing = new ArrayList<>();
-            for (ModelFileSpec spec : GigaAmModelCatalog.V4_RNNT_FILES) {
+            for (ModelFileSpec spec : profileFiles) {
                 File target = new File(dir, spec.getName());
                 if (!corrupted.contains(spec.getName())
                         && !(target.isFile() && target.length() == spec.getExpectedBytes())) {
@@ -708,7 +815,7 @@ public final class GigaAmModelManager {
                 }
             }
             if (corrupted.isEmpty() && missing.isEmpty()
-                    && ModelFileVerifier.areAllFilesReady(dir)) {
+                    && ModelFileVerifier.areAllFilesReady(dir, profileFiles)) {
                 publishState(GigaAmModelState.ready(totalBytes));
             } else {
                 publishState(GigaAmModelState.error(
@@ -763,7 +870,8 @@ public final class GigaAmModelManager {
         }
     }
 
-    private List<ImportEntry> queryMatchingTreeFiles(ContentResolver resolver, Uri treeUri) {
+    private List<ImportEntry> queryMatchingTreeFiles(
+            ContentResolver resolver, Uri treeUri, ModelProfile profile) {
         String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId);
         String[] projection = {
@@ -794,7 +902,7 @@ public final class GigaAmModelManager {
                 if (docId == null || displayName == null) {
                     continue;
                 }
-                ModelFileSpec spec = GigaAmModelCatalog.findByName(displayName);
+                ModelFileSpec spec = profile.findFileByName(displayName);
                 if (spec == null || matched.containsKey(spec.getName())) {
                     continue;
                 }
@@ -990,8 +1098,11 @@ public final class GigaAmModelManager {
         return new File(dir, spec.getName() + PART_SUFFIX);
     }
 
-    private static void deleteLeftoverParts(File dir) {
-        for (ModelFileSpec spec : GigaAmModelCatalog.V4_RNNT_FILES) {
+    private static void deleteLeftoverParts(File dir, List<ModelFileSpec> specs) {
+        if (dir == null || specs == null) {
+            return;
+        }
+        for (ModelFileSpec spec : specs) {
             deleteFileQuietly(partFileFor(dir, spec));
         }
     }

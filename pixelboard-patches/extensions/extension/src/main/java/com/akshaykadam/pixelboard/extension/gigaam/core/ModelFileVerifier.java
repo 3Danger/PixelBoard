@@ -57,8 +57,8 @@ public final class ModelFileVerifier {
         return areAllFilesReady(modelsDir, GigaAmModelCatalog.V4_RNNT_FILES);
     }
 
-    static boolean areAllFilesReady(File modelsDir, List<GigaAmModelCatalog.ModelFileSpec> specs) {
-        if (modelsDir == null || !modelsDir.isDirectory()) {
+    public static boolean areAllFilesReady(File modelsDir, List<GigaAmModelCatalog.ModelFileSpec> specs) {
+        if (modelsDir == null || !modelsDir.isDirectory() || specs == null || specs.isEmpty()) {
             return false;
         }
         for (GigaAmModelCatalog.ModelFileSpec spec : specs) {
@@ -126,8 +126,8 @@ public final class ModelFileVerifier {
         deleteModelFiles(modelsDir, GigaAmModelCatalog.V4_RNNT_FILES);
     }
 
-    static void deleteModelFiles(File modelsDir, List<GigaAmModelCatalog.ModelFileSpec> specs) {
-        if (modelsDir == null) {
+    public static void deleteModelFiles(File modelsDir, List<GigaAmModelCatalog.ModelFileSpec> specs) {
+        if (modelsDir == null || specs == null) {
             return;
         }
         for (GigaAmModelCatalog.ModelFileSpec spec : specs) {

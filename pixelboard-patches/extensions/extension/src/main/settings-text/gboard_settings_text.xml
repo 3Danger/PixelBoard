@@ -3023,8 +3023,8 @@
         <translation locale="ru">Распознавание…</translation>
     </string>
     <string name="gboard_patches_gigaam_overlay_model_missing">
-        <translation locale="en">GigaAM v4 model not installed</translation>
-        <translation locale="ru">Модель GigaAM v4 не установлена</translation>
+        <translation locale="en">GigaAM model not installed</translation>
+        <translation locale="ru">Модель GigaAM не установлена</translation>
     </string>
     <string name="gboard_patches_gigaam_overlay_no_permission">
         <translation locale="en">Microphone permission required</translation>
@@ -3047,20 +3047,20 @@
         <translation locale="ru">Настроить</translation>
     </string>
     <string name="gboard_patches_gigaam_title">
-        <translation locale="en">GigaAM v4 (Local)</translation>
-        <translation locale="ru">GigaAM v4 (Локальный)</translation>
+        <translation locale="en">GigaAM (Local)</translation>
+        <translation locale="ru">GigaAM (Локальный)</translation>
     </string>
     <string name="gboard_patches_gigaam_summary">
-        <translation locale="en">Offline Russian voice dictation powered by GigaAM v4 RNN-T and Silero VAD.</translation>
-        <translation locale="ru">Офлайн-диктовка на русском языке на базе GigaAM v4 RNN-T и Silero VAD.</translation>
+        <translation locale="en">Offline voice dictation powered by GigaAM (v2/v3/v4/Multilingual) and Silero VAD.</translation>
+        <translation locale="ru">Офлайн-диктовка на базе моделей GigaAM (v2/v3/v4/Multilingual) и Silero VAD.</translation>
     </string>
     <string name="gboard_patches_gigaam_header_summary">
-        <translation locale="en">On-device Russian speech recognition (~237 MB). Audio never leaves your device.</translation>
-        <translation locale="ru">Локальное распознавание русской речи (~237 МБ). Аудио не покидает устройство.</translation>
+        <translation locale="en">On-device speech recognition with selectable GigaAM models. Audio never leaves your device.</translation>
+        <translation locale="ru">Локальное распознавание речи с выбором модели GigaAM. Аудио не покидает устройство.</translation>
     </string>
     <string name="gboard_patches_gigaam_selector_title">
-        <translation locale="en">GigaAM v4 (Local)</translation>
-        <translation locale="ru">GigaAM v4 (Локальный)</translation>
+        <translation locale="en">GigaAM (Local)</translation>
+        <translation locale="ru">GigaAM (Локальный)</translation>
     </string>
     <string name="gboard_patches_gigaam_selector_summary_ready">
         <translation locale="en">Offline · Model ready</translation>
@@ -3079,12 +3079,12 @@
         <translation locale="ru">Режим</translation>
     </string>
     <string name="gboard_patches_gigaam_enable_title">
-        <translation locale="en">Enable GigaAM v4 (Local)</translation>
-        <translation locale="ru">Включить GigaAM v4 (Локальный)</translation>
+        <translation locale="en">Use local GigaAM</translation>
+        <translation locale="ru">Использовать локальный GigaAM</translation>
     </string>
     <string name="gboard_patches_gigaam_enable_summary">
-        <translation locale="en">Use local GigaAM v4 RNN-T instead of Rambler or Standard voice typing.</translation>
-        <translation locale="ru">Использовать локальный GigaAM v4 RNN-T вместо Rambler и стандартного ввода.</translation>
+        <translation locale="en">Use local GigaAM instead of Rambler or Standard voice typing.</translation>
+        <translation locale="ru">Использовать локальный GigaAM вместо Rambler и стандартного ввода.</translation>
     </string>
     <string name="gboard_patches_gigaam_mic_grant_title">
         <translation locale="en">Allow microphone access</translation>
@@ -3103,8 +3103,8 @@
         <translation locale="ru">Разрешён</translation>
     </string>
     <string name="gboard_patches_gigaam_section_model">
-        <translation locale="en">GigaAM v4 Model (~237 MB)</translation>
-        <translation locale="ru">Модель GigaAM v4 (~237 МБ)</translation>
+        <translation locale="en">Model</translation>
+        <translation locale="ru">Модель</translation>
     </string>
     <string name="gboard_patches_gigaam_model_status_title">
         <translation locale="en">Model status</translation>
@@ -3155,8 +3155,8 @@
         <translation locale="ru">Требуется модель</translation>
     </string>
     <string name="gboard_patches_gigaam_model_status_banner_missing_summary">
-        <translation locale="en">Import the folder Download/gigaam-v4-models or download from Hugging Face (~237 MB).</translation>
-        <translation locale="ru">Импортируйте папку Download/gigaam-v4-models или скачайте модель с Hugging Face (~237 МБ).</translation>
+        <translation locale="en">Download the selected model from Hugging Face or import its files from device storage.</translation>
+        <translation locale="ru">Скачайте выбранную модель с Hugging Face или импортируйте её файлы с устройства.</translation>
     </string>
     <string name="gboard_patches_gigaam_model_status_banner_error_title">
         <translation locale="en">Model setup failed</translation>
@@ -3175,8 +3175,8 @@
         <translation locale="ru">Выберите папку Download/gigaam-v4-models</translation>
     </string>
     <string name="gboard_patches_gigaam_download_title">
-        <translation locale="en">Download model from Hugging Face (~237 MB)</translation>
-        <translation locale="ru">Скачать модель с Hugging Face (~237 МБ)</translation>
+        <translation locale="en">Download model from Hugging Face</translation>
+        <translation locale="ru">Скачать модель с Hugging Face</translation>
     </string>
     <string name="gboard_patches_gigaam_download_summary">
         <translation locale="en">Downloads and verifies 4 model files (SHA-256).</translation>
@@ -3221,5 +3221,41 @@
     <string name="gboard_patches_gigaam_idle_minutes">
         <translation locale="en">%1$d min</translation>
         <translation locale="ru">%1$d мин</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_select_title">
+        <translation locale="en">Recognition model</translation>
+        <translation locale="ru">Модель распознавания</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_select_dialog_title">
+        <translation locale="en">Choose GigaAM model</translation>
+        <translation locale="ru">Выбор модели GigaAM</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_installed_badge">
+        <translation locale="en">Installed</translation>
+        <translation locale="ru">Установлена</translation>
+    </string>
+    <string name="gboard_patches_gigaam_model_status_ready_files">
+        <translation locale="en">Ready — %1$d files verified (SHA-256) · %2$s</translation>
+        <translation locale="ru">Готова — %1$d файла(ов) проверено по SHA-256 · %2$s</translation>
+    </string>
+    <string name="gboard_patches_gigaam_download_summary_sized">
+        <translation locale="en">Download %1$s from HuggingFace (%2$s)</translation>
+        <translation locale="ru">Скачать %1$s с HuggingFace (%2$s)</translation>
+    </string>
+    <string name="gboard_patches_gigaam_delete_summary_sized">
+        <translation locale="en">Free %1$s of internal storage for this model</translation>
+        <translation locale="ru">Освободить %1$s во внутренней памяти</translation>
+    </string>
+    <string name="gboard_patches_gigaam_import_summary_model">
+        <translation locale="en">Select folder with files for %1$s</translation>
+        <translation locale="ru">Выберите папку с файлами для %1$s</translation>
+    </string>
+    <string name="gboard_patches_gigaam_selector_summary_ready_named">
+        <translation locale="en">Offline · %1$s</translation>
+        <translation locale="ru">Офлайн · %1$s</translation>
+    </string>
+    <string name="gboard_patches_gigaam_selector_summary_missing_named">
+        <translation locale="en">Offline · %1$s (not downloaded)</translation>
+        <translation locale="ru">Офлайн · %1$s (не загружена)</translation>
     </string>
 </settings-text>

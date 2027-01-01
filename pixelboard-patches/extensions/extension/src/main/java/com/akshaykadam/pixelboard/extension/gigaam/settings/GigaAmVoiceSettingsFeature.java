@@ -11,6 +11,10 @@ import android.util.Log;
 
 import com.akshaykadam.pixelboard.extension.R;
 import com.akshaykadam.pixelboard.extension.advancedvoice.GboardAdvancedVoiceSettings;
+import com.akshaykadam.pixelboard.extension.gigaam.core.GigaAmModelCatalog;
+import com.akshaykadam.pixelboard.extension.gigaam.core.GigaAmModelCatalog.ModelFileSpec;
+import com.akshaykadam.pixelboard.extension.gigaam.core.GigaAmModelCatalog.ModelProfile;
+import com.akshaykadam.pixelboard.extension.gigaam.engine.GigaAmRemoteEngineClient;
 import com.akshaykadam.pixelboard.extension.gigaam.storage.GigaAmModelManager;
 import com.akshaykadam.pixelboard.extension.gigaam.storage.GigaAmModelState;
 import com.akshaykadam.pixelboard.extension.gigaam.storage.GigaAmSettings;
@@ -24,6 +28,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * PixelBoard settings screen for offline GigaAM v4 RNN-T voice dictation, local model
@@ -84,6 +89,7 @@ public final class GigaAmVoiceSettingsFeature
         }
         Context context = host.getContext();
         GigaAmModelManager modelManager = GigaAmModelManager.getInstance();
+        ModelProfile selectedProfile = modelManager.selectedProfile(context);
         boolean selected = GigaAmSettings.isGigaAmSelected(context);
         int idleUnloadMinutes = GigaAmSettings.readIdleUnloadMinutes(context);
         GigaAmModelState modelState = modelManager.getState(context);
@@ -91,11 +97,11 @@ public final class GigaAmVoiceSettingsFeature
         boolean micGranted = hasRecordAudioPermission(context);
 
         List<GboardPatchesSettingsContract.StatusBlock> statusBlocks =
-                buildStatusBlocks(context, modelState);
+                buildStatusBlocks(context, modelState, selectedProfile);
         List<GboardPatchesSettingsContract.Row> modeRows =
                 buildModeRows(host, context, selected, micGranted);
         List<GboardPatchesSettingsContract.Row> modelRows =
-                buildModelRows(host, context, modelState, busy);
+                buildModelRows(host, context, selectedProfile, modelState, busy);
         List<GboardPatchesSettingsContract.Row> memoryRows =
                 buildMemoryRows(host, context, idleUnloadMinutes);
 
@@ -119,7 +125,8 @@ public final class GigaAmVoiceSettingsFeature
 
     private List<GboardPatchesSettingsContract.StatusBlock> buildStatusBlocks(
             Context context,
-            GigaAmModelState modelState) {
+            GigaAmModelState modelState,
+            ModelProfile selectedProfile) {
         List<GboardPatchesSettingsContract.StatusBlock> blocks =
                 new ArrayList<GboardPatchesSettingsContract.StatusBlock>();
         GigaAmModelState.Status status = modelState.getStatus();
@@ -135,13 +142,13 @@ public final class GigaAmVoiceSettingsFeature
             blocks.add(new GboardPatchesSettingsContract.StatusBlock(
                     GboardSettingsText.get(
                             context, R.string.gboard_patches_gigaam_model_status_banner_error_title),
-                    formatModelStatus(context, modelState),
+                    formatModelStatus(context, modelState, selectedProfile),
                     GboardPatchesSettingsContract.StatusTone.WARNING));
         } else if (modelState.isBusy()) {
             blocks.add(new GboardPatchesSettingsContract.StatusBlock(
                     GboardSettingsText.get(
                             context, R.string.gboard_patches_gigaam_model_status_banner_busy_title),
-                    formatModelStatus(context, modelState),
+                    formatModelStatus(context, modelState, selectedProfile),
                     GboardPatchesSettingsContract.StatusTone.INFO));
         }
         return blocks;
@@ -184,20 +191,31 @@ public final class GigaAmVoiceSettingsFeature
     private List<GboardPatchesSettingsContract.Row> buildModelRows(
             GboardPatchesSettingsContract.FeatureHost host,
             Context context,
+            ModelProfile selectedProfile,
             GigaAmModelState modelState,
             boolean busy) {
         List<GboardPatchesSettingsContract.Row> rows =
                 new ArrayList<GboardPatchesSettingsContract.Row>();
         GigaAmModelState.Status status = modelState.getStatus();
+        String sizeLabel = formatBytesHuman(selectedProfile.getTotalExpectedBytes());
+
+        rows.add(new GboardPatchesSettingsContract.CommandRow(
+                GboardSettingsText.get(context, R.string.gboard_patches_gigaam_model_select_title),
+                selectedProfile.getDisplayName() + " \u00B7 " + sizeLabel,
+                !busy,
+                () -> showModelPickerDialog(host, context, selectedProfile)));
 
         rows.add(new GboardPatchesSettingsContract.DetailRow(
                 GboardSettingsText.get(context, R.string.gboard_patches_gigaam_model_status_title),
-                formatModelStatus(context, modelState),
+                formatModelStatus(context, modelState, selectedProfile),
                 true));
 
         rows.add(new GboardPatchesSettingsContract.CommandRow(
                 GboardSettingsText.get(context, R.string.gboard_patches_gigaam_import_title),
-                GboardSettingsText.get(context, R.string.gboard_patches_gigaam_import_summary),
+                GboardSettingsText.format(
+                        context,
+                        R.string.gboard_patches_gigaam_import_summary_model,
+                        selectedProfile.getShortName()),
                 !busy,
                 () -> GboardPatchesSettingsContract.openDocumentTree(
                         host,
@@ -215,8 +233,11 @@ public final class GigaAmVoiceSettingsFeature
         } else if (status != GigaAmModelState.Status.READY) {
             rows.add(new GboardPatchesSettingsContract.CommandRow(
                     GboardSettingsText.get(context, R.string.gboard_patches_gigaam_download_title),
-                    GboardSettingsText.get(
-                            context, R.string.gboard_patches_gigaam_download_summary),
+                    GboardSettingsText.format(
+                            context,
+                            R.string.gboard_patches_gigaam_download_summary_sized,
+                            selectedProfile.getShortName(),
+                            sizeLabel),
                     !busy,
                     () -> handleStartDownload(host, context)));
         }
@@ -224,10 +245,13 @@ public final class GigaAmVoiceSettingsFeature
         boolean canDelete = !busy
                 && (status == GigaAmModelState.Status.READY
                 || status == GigaAmModelState.Status.ERROR
-                || hasAnyLocalModelFile(context));
+                || hasAnyLocalModelFile(context, selectedProfile));
         rows.add(new GboardPatchesSettingsContract.CommandRow(
                 GboardSettingsText.get(context, R.string.gboard_patches_gigaam_delete_title),
-                GboardSettingsText.get(context, R.string.gboard_patches_gigaam_delete_summary),
+                GboardSettingsText.format(
+                        context,
+                        R.string.gboard_patches_gigaam_delete_summary_sized,
+                        sizeLabel),
                 canDelete,
                 () -> handleDeleteModels(host, context)));
         return rows;
@@ -340,6 +364,71 @@ public final class GigaAmVoiceSettingsFeature
         refreshSafely(host);
     }
 
+    private void showModelPickerDialog(
+            GboardPatchesSettingsContract.FeatureHost host,
+            Context context,
+            ModelProfile currentProfile) {
+        List<ModelProfile> profiles = GigaAmModelCatalog.allProfiles();
+        GigaAmModelManager modelManager = GigaAmModelManager.getInstance();
+        String installedBadge = GboardSettingsText.get(
+                context, R.string.gboard_patches_gigaam_model_installed_badge);
+        String[] labels = new String[profiles.size()];
+        String[] values = new String[profiles.size()];
+        for (int i = 0; i < profiles.size(); i++) {
+            ModelProfile profile = profiles.get(i);
+            boolean installed = modelManager.isProfileReady(context, profile);
+            String prefix = installed ? "\u2713 " : "";
+            String installedSuffix = installed ? " \u00B7 " + installedBadge : "";
+            String line1 = prefix
+                    + profile.getDisplayName()
+                    + " \u00B7 "
+                    + formatBytesHuman(profile.getTotalExpectedBytes())
+                    + installedSuffix;
+            String description = profile.getDescription();
+            labels[i] = (description != null && !description.isEmpty())
+                    ? (line1 + "\n" + description)
+                    : line1;
+            values[i] = profile.getId();
+        }
+        GboardPatchesSettingsContract.showChoiceDialog(
+                host,
+                GboardSettingsText.get(
+                        context, R.string.gboard_patches_gigaam_model_select_dialog_title),
+                labels,
+                values,
+                currentProfile.getId(),
+                null,
+                null,
+                value -> saveSelectedModel(host, context, value));
+    }
+
+    private void saveSelectedModel(
+            GboardPatchesSettingsContract.FeatureHost host,
+            Context context,
+            String modelId) {
+        if (modelId == null || modelId.trim().isEmpty()) {
+            return;
+        }
+        if (GigaAmModelManager.getInstance().isBusy()) {
+            return;
+        }
+        try {
+            String currentId = GigaAmSettings.readSelectedModelId(context);
+            ModelProfile next = GigaAmModelCatalog.findProfile(modelId.trim());
+            if (next == null || next.getId().equals(currentId)) {
+                return;
+            }
+            GigaAmSettings.writeSelectedModelId(context, next.getId());
+            Context appContext = context.getApplicationContext() != null
+                    ? context.getApplicationContext()
+                    : context;
+            GigaAmRemoteEngineClient.getInstance().onTrimMemory(appContext);
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to update selected GigaAM model", t);
+        }
+        refreshSafely(host);
+    }
+
     private void showIdleUnloadDialog(
             GboardPatchesSettingsContract.FeatureHost host,
             Context context,
@@ -381,6 +470,14 @@ public final class GigaAmVoiceSettingsFeature
     }
 
     static String formatModelStatus(Context context, GigaAmModelState state) {
+        return formatModelStatus(
+                context, state, GigaAmModelManager.getInstance().selectedProfile(context));
+    }
+
+    static String formatModelStatus(
+            Context context,
+            GigaAmModelState state,
+            ModelProfile profile) {
         if (state == null) {
             return GboardSettingsText.get(
                     context, R.string.gboard_patches_gigaam_model_status_missing);
@@ -390,6 +487,13 @@ public final class GigaAmVoiceSettingsFeature
         boolean hasFile = fileName != null && !fileName.trim().isEmpty();
         switch (state.getStatus()) {
             case READY:
+                if (profile != null) {
+                    return GboardSettingsText.format(
+                            context,
+                            R.string.gboard_patches_gigaam_model_status_ready_files,
+                            profile.getFiles().size(),
+                            formatBytesHuman(profile.getTotalExpectedBytes()));
+                }
                 return GboardSettingsText.get(
                         context, R.string.gboard_patches_gigaam_model_status_ready);
             case DOWNLOADING:
@@ -450,6 +554,19 @@ public final class GigaAmVoiceSettingsFeature
                 context, R.string.gboard_patches_gigaam_idle_minutes, minutes);
     }
 
+    static String formatBytesHuman(long bytes) {
+        long clamped = Math.max(0L, bytes);
+        if (clamped == 0L) {
+            return "0 MB";
+        }
+        long gbBytes = 1024L * 1024L * 1024L;
+        if (clamped >= gbBytes) {
+            return String.format(Locale.US, "%.2f GB", clamped / (double) gbBytes);
+        }
+        long mb = Math.max(1L, Math.round(clamped / (1024.0 * 1024.0)));
+        return mb + " MB";
+    }
+
     private static boolean hasRecordAudioPermission(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
             return true;
@@ -462,14 +579,22 @@ public final class GigaAmVoiceSettingsFeature
         }
     }
 
-    private static boolean hasAnyLocalModelFile(Context context) {
+    private static boolean hasAnyLocalModelFile(Context context, ModelProfile profile) {
+        if (context == null || profile == null) {
+            return false;
+        }
         try {
-            File dir = GigaAmModelManager.getInstance().modelsDir(context);
+            File dir = GigaAmModelManager.getInstance().modelsDir(context, profile);
             if (!dir.isDirectory()) {
                 return false;
             }
-            File[] files = dir.listFiles();
-            return files != null && files.length > 0;
+            for (ModelFileSpec spec : profile.getFiles()) {
+                if (new File(dir, spec.getName()).isFile()
+                        || new File(dir, spec.getName() + GigaAmModelManager.PART_SUFFIX).isFile()) {
+                    return true;
+                }
+            }
+            return false;
         } catch (Throwable ignored) {
             return false;
         }

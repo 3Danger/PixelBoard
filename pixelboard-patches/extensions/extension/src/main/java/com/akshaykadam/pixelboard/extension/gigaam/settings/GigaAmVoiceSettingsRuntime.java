@@ -8,6 +8,7 @@ import android.view.View;
 
 import com.akshaykadam.pixelboard.extension.R;
 import com.akshaykadam.pixelboard.extension.advancedvoice.GboardAdvancedVoiceSettings;
+import com.akshaykadam.pixelboard.extension.gigaam.core.GigaAmModelCatalog.ModelProfile;
 import com.akshaykadam.pixelboard.extension.gigaam.storage.GigaAmModelManager;
 import com.akshaykadam.pixelboard.extension.gigaam.storage.GigaAmModelState;
 import com.akshaykadam.pixelboard.extension.gigaam.storage.GigaAmSettings;
@@ -227,13 +228,19 @@ public final class GigaAmVoiceSettingsRuntime {
     }
 
     public static String formatSelectorSummary(Context context, GigaAmModelState state) {
+        ModelProfile profile = GigaAmModelManager.getInstance().selectedProfile(context);
+        String shortName = profile.getShortName();
         if (state == null) {
-            return GboardSettingsText.get(
-                    context, R.string.gboard_patches_gigaam_selector_summary_missing);
+            return GboardSettingsText.format(
+                    context,
+                    R.string.gboard_patches_gigaam_selector_summary_missing_named,
+                    shortName);
         }
         if (state.getStatus() == GigaAmModelState.Status.READY) {
-            return GboardSettingsText.get(
-                    context, R.string.gboard_patches_gigaam_selector_summary_ready);
+            return GboardSettingsText.format(
+                    context,
+                    R.string.gboard_patches_gigaam_selector_summary_ready_named,
+                    shortName);
         }
         if (state.isBusy()) {
             return GboardSettingsText.format(
@@ -241,8 +248,10 @@ public final class GigaAmVoiceSettingsRuntime {
                     R.string.gboard_patches_gigaam_selector_summary_busy,
                     state.getProgressPercent());
         }
-        return GboardSettingsText.get(
-                context, R.string.gboard_patches_gigaam_selector_summary_missing);
+        return GboardSettingsText.format(
+                context,
+                R.string.gboard_patches_gigaam_selector_summary_missing_named,
+                shortName);
     }
 
     private static void configureNewPreference(

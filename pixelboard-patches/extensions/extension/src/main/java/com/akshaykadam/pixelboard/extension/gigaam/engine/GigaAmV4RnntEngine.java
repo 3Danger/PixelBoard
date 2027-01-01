@@ -25,7 +25,7 @@ import java.util.Optional;
  * ({@code rnnt_encoder.onnx} + fused {@code rnnt_advance.onnx}).
  * Never logs recognized transcript text.
  */
-public final class GigaAmV4RnntEngine implements AutoCloseable {
+public final class GigaAmV4RnntEngine implements GigaAmAsrEngine {
     private static final String INPUT_AUDIO_SIGNAL = "audio_signal";
     private static final String INPUT_LENGTH = "length";
     private static final String OUTPUT_ENCODED_LEN = "encoded_len";
@@ -68,6 +68,7 @@ public final class GigaAmV4RnntEngine implements AutoCloseable {
         }
     }
 
+    @Override
     public synchronized String transcribe(float[] pcm16k) throws OrtException {
         if (closed) {
             throw new IllegalStateException("GigaAmV4RnntEngine is closed");
@@ -189,7 +190,14 @@ public final class GigaAmV4RnntEngine implements AutoCloseable {
         }
     }
 
-    private static OnnxTensor requireTensor(OrtSession.Result result, String name) {
+    static int clampEncodedLength(long encodedLen, int maxFrames) {
+        if (maxFrames <= 0 || encodedLen <= 0L) {
+            return 0;
+        }
+        return encodedLen >= maxFrames ? maxFrames : (int) encodedLen;
+    }
+
+    static OnnxTensor requireTensor(OrtSession.Result result, String name) {
         Optional<OnnxValue> optional = result.get(name);
         OnnxValue value = optional.orElse(null);
         if (!(value instanceof OnnxTensor)) {

@@ -101,7 +101,10 @@ public final class GigaAmModelState {
             return 0;
         }
         long clamped = Math.max(0L, Math.min(completedBytes, totalBytes));
-        return (int) ((clamped * 100L) / totalBytes);
+        if (clamped == totalBytes) {
+            return 100;
+        }
+        return (int) Math.min(99.0, Math.floor((clamped * 100.0) / totalBytes));
     }
 
     public Status getStatus() {

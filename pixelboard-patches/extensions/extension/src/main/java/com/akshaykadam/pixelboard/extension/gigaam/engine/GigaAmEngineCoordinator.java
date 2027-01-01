@@ -515,7 +515,18 @@ public final class GigaAmEngineCoordinator {
     }
 
     private static File vadFileFor(File modelsDir) {
-        return new File(modelsDir, GigaAmModelCatalog.SILERO_VAD.getName());
+        File direct = new File(modelsDir, GigaAmModelCatalog.SILERO_VAD.getName());
+        if (direct.isFile()) {
+            return direct;
+        }
+        File parent = modelsDir.getParentFile();
+        if (parent != null) {
+            File shared = new File(parent, GigaAmModelCatalog.SILERO_VAD.getName());
+            if (shared.isFile()) {
+                return shared;
+            }
+        }
+        return direct;
     }
 
     private static String canonicalPath(File file) {
@@ -562,7 +573,7 @@ public final class GigaAmEngineCoordinator {
     private static final class DefaultEngineFactory implements EngineFactory {
         @Override
         public AsrHandle createAsr(File modelsDir) throws Exception {
-            final GigaAmV4RnntEngine engine = new GigaAmV4RnntEngine(modelsDir);
+            final GigaAmAsrEngine engine = GigaAmAsrEngineFactory.create(modelsDir);
             return new AsrHandle() {
                 @Override
                 public String transcribe(float[] samples) throws Exception {
