@@ -4,10 +4,12 @@ import android.Manifest;
 import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.inputmethod.EditorInfo;
 
 import com.akshaykadam.pixelboard.extension.gigaam.core.StreamingConfig;
@@ -22,6 +24,8 @@ import com.akshaykadam.pixelboard.extension.keyboard.GboardAiVoiceSettingsGroupF
 import java.io.File;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -39,6 +43,7 @@ public final class GigaAmDictationRuntime {
     private static final int KEYCODE_PUSH_TO_RAMBLE_UP = -10225;
 
     private static final long ERROR_AUTO_DISMISS_MS = 3_000L;
+    private static final long POST_DISMISS_VOICE_DEBOUNCE_MS = 200L;
 
     static final String AI_VOICE_GROUP_FEATURE_CLASS =
             GboardAiVoiceSettingsGroupFeature.class.getName();
@@ -55,10 +60,31 @@ public final class GigaAmDictationRuntime {
     private static final GigaAmTextEditorBridge EDITOR_BRIDGE = new GigaAmTextEditorBridge();
     private static final GigaAmOverlayBar OVERLAY_BAR = new GigaAmOverlayBar();
 
+    private static final Object MEMORY_CALLBACK_LOCK = new Object();
+    private static final AtomicInteger pendingAudioLevelBits = new AtomicInteger(0);
+    private static final AtomicLong pendingAudioLevelGeneration = new AtomicLong(0L);
+    private static final AtomicBoolean audioLevelPostScheduled = new AtomicBoolean(false);
+    private static final Runnable APPLY_AUDIO_LEVEL_RUNNABLE = new Runnable() {
+        @Override
+        public void run() {
+            audioLevelPostScheduled.set(false);
+            if (sessionState != SessionState.LISTENING || !overlayVisibleFlag) {
+                return;
+            }
+            if (pendingAudioLevelGeneration.get() != activeSessionGeneration.get()) {
+                return;
+            }
+            OVERLAY_BAR.onAudioLevel(Float.intBitsToFloat(pendingAudioLevelBits.get()));
+        }
+    };
+
     private static volatile WeakReference<InputMethodService> serviceRef = new WeakReference<>(null);
     private static volatile WeakReference<Context> appContextRef = new WeakReference<>(null);
     private static volatile boolean sessionActiveFlag;
     private static volatile boolean overlayVisibleFlag;
+    private static volatile long lastOverlayDismissElapsedMs;
+    private static volatile ComponentCallbacks2 registeredMemoryCallback;
+    private static volatile Context registeredMemoryContext;
 
     private static final AtomicLong activeSessionGeneration = new AtomicLong(0L);
 
@@ -72,8 +98,13 @@ public final class GigaAmDictationRuntime {
     private GigaAmDictationRuntime() {
     }
 
+    public static boolean isOverlayVisible() {
+        return overlayVisibleFlag && OVERLAY_BAR.isShowing();
+    }
+
     public static void onServiceCreated(InputMethodService service) {
         rememberService(service);
+        registerMemoryCallback(service);
     }
 
     public static void onStartInputView(
@@ -173,6 +204,7 @@ public final class GigaAmDictationRuntime {
 
     public static void onDestroy(final InputMethodService service) {
         final Context context = service != null ? service : resolveAnyContext();
+        unregisterMemoryCallback(service);
         runOnMain(new Runnable() {
             @Override
             public void run() {
@@ -213,6 +245,17 @@ public final class GigaAmDictationRuntime {
         }
         if (!selected) {
             return false;
+        }
+        if ((keyCode == KEYCODE_LAUNCH_VOICE_IME
+                        || keyCode == KEYCODE_LAUNCH_JETSON_IME
+                        || keyCode == KEYCODE_PUSH_TO_RAMBLE_DOWN)
+                && !sessionActiveFlag
+                && !overlayVisibleFlag) {
+            long lastDismiss = lastOverlayDismissElapsedMs;
+            if (lastDismiss > 0L
+                    && (SystemClock.elapsedRealtime() - lastDismiss) < POST_DISMISS_VOICE_DEBOUNCE_MS) {
+                return true;
+            }
         }
         runOnMain(new Runnable() {
             @Override
@@ -348,7 +391,7 @@ public final class GigaAmDictationRuntime {
                                 EDITOR_BRIDGE.onSessionCompleted(
                                         target != null ? target.getCurrentInputConnection() : null);
                                 clearActiveSessionState();
-                                dismissOverlay();
+                                dismissOverlay(true);
                             }
                         });
                     }
@@ -379,9 +422,23 @@ public final class GigaAmDictationRuntime {
                     }
                 };
 
+        GigaAmStreamingSession.AudioLevelListener audioLevelListener =
+                new GigaAmStreamingSession.AudioLevelListener() {
+                    @Override
+                    public void onAudioLevel(float level01) {
+                        if (sessionGeneration != activeSessionGeneration.get()) {
+                            return;
+                        }
+                        pendingAudioLevelBits.set(Float.floatToRawIntBits(level01));
+                        pendingAudioLevelGeneration.set(sessionGeneration);
+                        if (audioLevelPostScheduled.compareAndSet(false, true)) {
+                            MAIN_HANDLER.post(APPLY_AUDIO_LEVEL_RUNNABLE);
+                        }
+                    }
+                };
         AndroidGigaAmAudioCapture capture = new AndroidGigaAmAudioCapture(service);
         GigaAmStreamingSession session = new GigaAmStreamingSession(
-                capture, engineBridge, new StreamingConfig(), listener);
+                capture, engineBridge, new StreamingConfig(), listener, audioLevelListener);
         sessionRef.set(session);
         activeSession = session;
         sessionState = SessionState.LISTENING;
@@ -395,6 +452,7 @@ public final class GigaAmDictationRuntime {
             return;
         }
         sessionState = SessionState.PROCESSING;
+        resetAudioLevelOnMain();
         InputMethodService service = serviceRef.get();
         if (service != null) {
             showOverlay(service, GigaAmOverlayBar.Mode.PROCESSING, false);
@@ -403,6 +461,10 @@ public final class GigaAmDictationRuntime {
     }
 
     private static void cancelActiveSessionAndDismiss() {
+        cancelActiveSessionAndDismiss(false);
+    }
+
+    private static void cancelActiveSessionAndDismiss(boolean recordDebounce) {
         activeSessionGeneration.incrementAndGet();
         GigaAmStreamingSession session = activeSession;
         clearActiveSessionState();
@@ -412,13 +474,14 @@ public final class GigaAmDictationRuntime {
         InputMethodService service = serviceRef.get();
         EDITOR_BRIDGE.onSessionCancelled(
                 service != null ? service.getCurrentInputConnection() : null);
-        dismissOverlay();
+        dismissOverlay(recordDebounce);
     }
 
     private static void clearActiveSessionState() {
         activeSession = null;
         sessionState = SessionState.IDLE;
         sessionActiveFlag = false;
+        resetAudioLevelOnMain();
     }
 
     private static void showOverlay(
@@ -435,7 +498,7 @@ public final class GigaAmDictationRuntime {
 
             @Override
             public void onCancelClicked() {
-                cancelActiveSessionAndDismiss();
+                cancelActiveSessionAndDismiss(true);
             }
 
             @Override
@@ -443,6 +506,17 @@ public final class GigaAmDictationRuntime {
                 dismissOverlay();
                 InputMethodService target = serviceRef.get();
                 openGigaAmSettings(target != null ? target : service);
+            }
+
+            @Override
+            public void onDetachedUnexpectedly() {
+                overlayVisibleFlag = false;
+                if (activeSession != null || sessionActiveFlag) {
+                    cancelActiveSessionAndDismiss(false);
+                } else {
+                    cancelPendingAutoDismiss();
+                    resetAudioLevelOnMain();
+                }
             }
         });
         overlayVisibleFlag = shown;
@@ -461,10 +535,27 @@ public final class GigaAmDictationRuntime {
     }
 
     private static void dismissOverlay() {
+        dismissOverlay(false);
+    }
+
+    private static void dismissOverlay(boolean recordDebounce) {
         cancelPendingAutoDismiss();
         overlayGeneration++;
+        boolean wasVisible = overlayVisibleFlag || OVERLAY_BAR.isShowing();
+        resetAudioLevelOnMain();
         OVERLAY_BAR.dismiss();
+        if (recordDebounce && wasVisible) {
+            lastOverlayDismissElapsedMs = SystemClock.elapsedRealtime();
+        }
         overlayVisibleFlag = false;
+    }
+
+    private static void resetAudioLevelOnMain() {
+        MAIN_HANDLER.removeCallbacks(APPLY_AUDIO_LEVEL_RUNNABLE);
+        audioLevelPostScheduled.set(false);
+        pendingAudioLevelGeneration.set(0L);
+        pendingAudioLevelBits.set(0);
+        OVERLAY_BAR.onAudioLevel(0f);
     }
 
     private static void cancelPendingAutoDismiss() {
@@ -497,6 +588,68 @@ public final class GigaAmDictationRuntime {
         serviceRef = new WeakReference<>(service);
         Context appContext = service.getApplicationContext();
         appContextRef = new WeakReference<>(appContext != null ? appContext : service);
+    }
+
+    private static void registerMemoryCallback(InputMethodService service) {
+        if (service == null) {
+            return;
+        }
+        Context appContext = service.getApplicationContext();
+        final Context targetContext = appContext != null ? appContext : service;
+        synchronized (MEMORY_CALLBACK_LOCK) {
+            if (registeredMemoryCallback != null && registeredMemoryContext == targetContext) {
+                return;
+            }
+            unregisterMemoryCallbackLocked();
+            ComponentCallbacks2 callback = new ComponentCallbacks2() {
+                @Override
+                public void onTrimMemory(int level) {
+                    GigaAmDictationRuntime.onTrimMemory(serviceRef.get(), level);
+                }
+
+                @Override
+                public void onConfigurationChanged(Configuration newConfig) {
+                    // No-op.
+                }
+
+                @Override
+                public void onLowMemory() {
+                    GigaAmDictationRuntime.onTrimMemory(
+                            serviceRef.get(), ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL);
+                }
+            };
+            try {
+                targetContext.registerComponentCallbacks(callback);
+                registeredMemoryContext = targetContext;
+                registeredMemoryCallback = callback;
+            } catch (Throwable ignored) {
+                // Best-effort registration; bytecode hook remains active where present.
+            }
+        }
+    }
+
+    private static void unregisterMemoryCallback(InputMethodService service) {
+        synchronized (MEMORY_CALLBACK_LOCK) {
+            InputMethodService currentService = serviceRef.get();
+            if (service != null && currentService != null && currentService != service) {
+                return;
+            }
+            unregisterMemoryCallbackLocked();
+        }
+    }
+
+    private static void unregisterMemoryCallbackLocked() {
+        ComponentCallbacks2 callback = registeredMemoryCallback;
+        Context context = registeredMemoryContext;
+        registeredMemoryCallback = null;
+        registeredMemoryContext = null;
+        if (callback != null && context != null) {
+            try {
+                context.unregisterComponentCallbacks(callback);
+            } catch (Throwable ignored) {
+                // Best-effort cleanup.
+            }
+        }
     }
 
     private static Context resolveAnyContext() {

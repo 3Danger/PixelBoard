@@ -168,7 +168,7 @@ public final class AndroidGigaAmAudioCapture implements GigaAmAudioCapturePort {
                     releaseQuietly(record);
                     continue;
                 }
-                return new AndroidAudioSession(record);
+                return new AndroidAudioSession(record, sampleRate);
             } catch (SecurityException e) {
                 releaseQuietly(record);
                 throw new CaptureException(
@@ -228,6 +228,7 @@ public final class AndroidGigaAmAudioCapture implements GigaAmAudioCapturePort {
         private static final long RELEASE_WAIT_TIMEOUT_MS = 2_000L;
 
         private final AudioRecord record;
+        private final int maxReadShorts;
         private final Object lock = new Object();
         private final AtomicBoolean stopExecuted = new AtomicBoolean(false);
         private int activeReads;
@@ -237,8 +238,11 @@ public final class AndroidGigaAmAudioCapture implements GigaAmAudioCapturePort {
         private boolean released;
         private boolean releaseFinished;
 
-        AndroidAudioSession(AudioRecord record) {
+        AndroidAudioSession(AudioRecord record, int sampleRate) {
             this.record = record;
+            // Cap each AudioRecord.read() to ~20ms (320 shorts at 16kHz, min 256)
+            // for responsive UI metering without changing the ring buffer size.
+            this.maxReadShorts = Math.max(256, sampleRate / 50);
         }
 
         @Override
@@ -258,7 +262,8 @@ public final class AndroidGigaAmAudioCapture implements GigaAmAudioCapturePort {
                 activeReads++;
             }
             try {
-                int count = record.read(destination, offsetInShorts, sizeInShorts);
+                int readSize = Math.min(sizeInShorts, maxReadShorts);
+                int count = record.read(destination, offsetInShorts, readSize);
                 if (count < 0) {
                     if (isStopOrCloseRequested()) {
                         return -1;

@@ -70,7 +70,7 @@ def resolve_target_resource_paths(input_apk, aapt2_path):
     if not aapt2_path or not os.path.isfile(aapt2_path):
         return set()
     try:
-        res = subprocess.run([aapt2_path, 'dump', 'resources', input_apk], capture_output=True, text=True, timeout=10)
+        res = subprocess.run([aapt2_path, 'dump', 'resources', input_apk], capture_output=True, text=True, timeout=60)
         if res.returncode != 0:
             return set()
         patterns = [

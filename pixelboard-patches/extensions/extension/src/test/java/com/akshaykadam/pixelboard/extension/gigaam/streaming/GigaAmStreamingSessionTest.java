@@ -708,6 +708,249 @@ public final class GigaAmStreamingSessionTest {
         assertEquals(1, crashingCapture.sessionClosedCount.get());
     }
 
+    @Test
+    public void audioLevelSilentPcmProducesZero() throws Exception {
+        short[] audio = new short[FRAME_SIZE * 5];
+        final AtomicInteger chunkIdx = new AtomicInteger(0);
+        FakeCapturePort capture = new FakeCapturePort(audio, new int[] {
+                FRAME_SIZE, FRAME_SIZE, FRAME_SIZE, FRAME_SIZE, FRAME_SIZE
+        }, false) {
+            @Override
+            int nextRead(short[] dest, int offset, int size) throws CaptureException {
+                if (chunkIdx.getAndIncrement() > 0) {
+                    try {
+                        Thread.sleep(20L);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return -1;
+                    }
+                }
+                return super.nextRead(dest, offset, size);
+            }
+        };
+
+        final List<Float> levels = new CopyOnWriteArrayList<>();
+        RecordingListener listener = new RecordingListener();
+        GigaAmStreamingSession session = new GigaAmStreamingSession(
+                capture,
+                noopEngine(),
+                baseConfig(16),
+                listener,
+                new GigaAmStreamingSession.AudioLevelListener() {
+                    @Override
+                    public void onAudioLevel(float level01) {
+                        levels.add(level01);
+                    }
+                });
+        session.start();
+        assertTrue(listener.awaitCompleted());
+
+        assertFalse("Expected at least one audio level emission", levels.isEmpty());
+        for (float level : levels) {
+            assertEquals("Expected silent PCM level to be 0f", 0f, level, 0f);
+        }
+    }
+
+    @Test
+    public void audioLevelLoudThenSilentRisesAndDecaysSmoothly() throws Exception {
+        final int loudFrames = 8;
+        final int silentFrames = 16;
+        final int totalFrames = loudFrames + silentFrames;
+        final AtomicInteger chunkIdx = new AtomicInteger(0);
+        FakeCapturePort capture = new FakeCapturePort(null, null, false) {
+            @Override
+            int nextRead(short[] dest, int offset, int size) {
+                int idx = chunkIdx.getAndIncrement();
+                if (idx >= totalFrames) {
+                    return -1;
+                }
+                if (idx > 0) {
+                    try {
+                        Thread.sleep(20L);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return -1;
+                    }
+                }
+                int count = Math.min(size, FRAME_SIZE);
+                short amplitude = idx < loudFrames ? (short) 16384 : (short) 0;
+                Arrays.fill(dest, offset, offset + count, amplitude);
+                return count;
+            }
+        };
+
+        final List<Float> levels = new CopyOnWriteArrayList<>();
+        RecordingListener listener = new RecordingListener();
+        GigaAmStreamingSession session = new GigaAmStreamingSession(
+                capture,
+                noopEngine(),
+                baseConfig(32),
+                listener,
+                new GigaAmStreamingSession.AudioLevelListener() {
+                    @Override
+                    public void onAudioLevel(float level01) {
+                        levels.add(level01);
+                    }
+                });
+        session.start();
+        assertTrue(listener.awaitCompleted());
+
+        assertEquals(totalFrames, levels.size());
+        float peakLoud = levels.get(loudFrames - 1);
+        assertTrue("Expected loud smoothed level > 0.6f, got " + peakLoud, peakLoud > 0.6f);
+        assertTrue("Expected first silent frame to decay smoothly rather than snap to 0f",
+                levels.get(loudFrames) > 0f && levels.get(loudFrames) < peakLoud);
+        for (int i = loudFrames + 1; i < levels.size(); i++) {
+            float prev = levels.get(i - 1);
+            float curr = levels.get(i);
+            assertTrue("Expected monotonic decay at index " + i + ": " + prev + " -> " + curr,
+                    curr <= prev);
+        }
+        float finalLevel = levels.get(levels.size() - 1);
+        assertTrue("Expected decayed tail level < 0.2f, got " + finalLevel, finalLevel < 0.2f);
+    }
+
+    @Test
+    public void audioLevelSuppressedAfterCancel() throws Exception {
+        final CountDownLatch firstLevelLatch = new CountDownLatch(1);
+        final CountDownLatch cancelIssuedLatch = new CountDownLatch(1);
+        final AtomicBoolean cancelIssued = new AtomicBoolean(false);
+        final AtomicInteger postCancelEmissions = new AtomicInteger(0);
+        final AtomicInteger chunkIdx = new AtomicInteger(0);
+
+        FakeCapturePort capture = new FakeCapturePort(null, null, false) {
+            @Override
+            int nextRead(short[] dest, int offset, int size) {
+                int idx = chunkIdx.getAndIncrement();
+                if (idx == 0) {
+                    int count = Math.min(size, FRAME_SIZE);
+                    Arrays.fill(dest, offset, offset + count, (short) 16384);
+                    return count;
+                }
+                if (idx == 1) {
+                    try {
+                        cancelIssuedLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                        Thread.sleep(20L);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return -1;
+                    }
+                    int count = Math.min(size, FRAME_SIZE);
+                    Arrays.fill(dest, offset, offset + count, (short) 16384);
+                    return count;
+                }
+                return -1;
+            }
+        };
+
+        RecordingListener listener = new RecordingListener();
+        GigaAmStreamingSession session = new GigaAmStreamingSession(
+                capture,
+                noopEngine(),
+                baseConfig(16),
+                listener,
+                new GigaAmStreamingSession.AudioLevelListener() {
+                    @Override
+                    public void onAudioLevel(float level01) {
+                        if (cancelIssued.get()) {
+                            postCancelEmissions.incrementAndGet();
+                        }
+                        firstLevelLatch.countDown();
+                    }
+                });
+        session.start();
+        assertTrue(firstLevelLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+
+        cancelIssued.set(true);
+        session.cancel();
+        cancelIssuedLatch.countDown();
+        assertTrue(capture.awaitClosed());
+        assertEquals(0, postCancelEmissions.get());
+    }
+
+    @Test
+    public void audioLevelSuppressedAfterStop() throws Exception {
+        final CountDownLatch firstLevelLatch = new CountDownLatch(1);
+        final CountDownLatch stopIssuedLatch = new CountDownLatch(1);
+        final AtomicBoolean stopIssued = new AtomicBoolean(false);
+        final AtomicInteger postStopEmissions = new AtomicInteger(0);
+        final AtomicInteger chunkIdx = new AtomicInteger(0);
+
+        FakeCapturePort capture = new FakeCapturePort(null, null, false) {
+            @Override
+            int nextRead(short[] dest, int offset, int size) {
+                int idx = chunkIdx.getAndIncrement();
+                if (idx == 0) {
+                    int count = Math.min(size, FRAME_SIZE);
+                    Arrays.fill(dest, offset, offset + count, (short) 16384);
+                    return count;
+                }
+                if (idx == 1) {
+                    try {
+                        stopIssuedLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                        Thread.sleep(20L);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return -1;
+                    }
+                    int count = Math.min(size, FRAME_SIZE);
+                    Arrays.fill(dest, offset, offset + count, (short) 16384);
+                    return count;
+                }
+                return -1;
+            }
+        };
+
+        RecordingListener listener = new RecordingListener();
+        GigaAmStreamingSession session = new GigaAmStreamingSession(
+                capture,
+                noopEngine(),
+                baseConfig(16),
+                listener,
+                new GigaAmStreamingSession.AudioLevelListener() {
+                    @Override
+                    public void onAudioLevel(float level01) {
+                        if (stopIssued.get()) {
+                            postStopEmissions.incrementAndGet();
+                        }
+                        firstLevelLatch.countDown();
+                    }
+                });
+        session.start();
+        assertTrue(firstLevelLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+
+        stopIssued.set(true);
+        session.stop();
+        stopIssuedLatch.countDown();
+        assertTrue(listener.awaitCompleted());
+        assertEquals(0, postStopEmissions.get());
+    }
+
+    @Test
+    public void fourArgConstructorStillWorksIdentically() throws Exception {
+        short[] audio = new short[FRAME_SIZE * 4];
+        Arrays.fill(audio, (short) 4000);
+        FakeCapturePort capture = new FakeCapturePort(audio, new int[] {FRAME_SIZE}, false);
+        GigaAmStreamingSession.EngineBridge engine = new GigaAmStreamingSession.EngineBridge() {
+            @Override
+            public float evaluateVad(float[] frame512, boolean resetFirst) {
+                return 0.9f;
+            }
+
+            @Override
+            public String transcribe(float[] samples) {
+                return "hello";
+            }
+        };
+        RecordingListener listener = new RecordingListener();
+        GigaAmStreamingSession session = new GigaAmStreamingSession(
+                capture, engine, baseConfig(8), listener);
+        assertTrue(session.start());
+        assertTrue(listener.awaitCompleted());
+        assertEquals(Collections.singletonList("hello"), listener.commits);
+        assertTrue(listener.failures.isEmpty());
+    }
+
     private static StreamingConfig baseConfig(int maxQueuedChunks) {
         return StreamingConfig.builder()
                 .sampleRate(SAMPLE_RATE)

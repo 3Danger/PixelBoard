@@ -27,6 +27,16 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class GigaAmStreamingSession {
     private static final float PCM16_SCALE = 32768f;
+    private static final double MIN_LEVEL_DBFS = -52.0;
+    private static final double MAX_LEVEL_DBFS = -10.0;
+    private static final double LEVEL_DBFS_RANGE = MAX_LEVEL_DBFS - MIN_LEVEL_DBFS;
+    private static final double MIN_RMS = 1e-6;
+    private static final double MIN_DT_SEC = 0.005;
+    private static final double MAX_DT_SEC = 0.1;
+    private static final double TAU_ATTACK_SEC = 0.035;
+    private static final double TAU_DECAY_SEC = 0.160;
+    private static final float LEVEL_SNAP_FLOOR = 0.001f;
+    private static final long AUDIO_LEVEL_EMIT_INTERVAL_NS = 16_000_000L;
     private static final long MILLIS_PER_SECOND = 1_000L;
     private static final long RELEASE_WAIT_TIMEOUT_MS = 2_000L;
     private static final int ZERO_READ_YIELD_THRESHOLD = 2;
@@ -69,6 +79,11 @@ public final class GigaAmStreamingSession {
         void onFailed(FailureReason reason);
     }
 
+    /** Optional normalized audio level callback emitted from the producer thread (~60Hz max). */
+    public interface AudioLevelListener {
+        void onAudioLevel(float level01);
+    }
+
     interface EvictionObserver {
         void onEvicted(float[] evictedFrame);
     }
@@ -77,6 +92,7 @@ public final class GigaAmStreamingSession {
     private final EngineBridge engineBridge;
     private final StreamingConfig config;
     private final SessionListener listener;
+    private final AudioLevelListener audioLevelListener;
     private final ReleaseGate releaseGate;
     private final EvictionObserver evictionObserver;
     private final int maxQueuedChunks;
@@ -107,7 +123,23 @@ public final class GigaAmStreamingSession {
             EngineBridge engineBridge,
             StreamingConfig config,
             SessionListener listener) {
-        this(audioCapture, engineBridge, config, listener, DEFAULT_RELEASE_GATE, null);
+        this(audioCapture, engineBridge, config, listener, null, DEFAULT_RELEASE_GATE, null);
+    }
+
+    public GigaAmStreamingSession(
+            GigaAmAudioCapturePort audioCapture,
+            EngineBridge engineBridge,
+            StreamingConfig config,
+            SessionListener listener,
+            AudioLevelListener audioLevelListener) {
+        this(
+                audioCapture,
+                engineBridge,
+                config,
+                listener,
+                audioLevelListener,
+                DEFAULT_RELEASE_GATE,
+                null);
     }
 
     GigaAmStreamingSession(
@@ -115,6 +147,24 @@ public final class GigaAmStreamingSession {
             EngineBridge engineBridge,
             StreamingConfig config,
             SessionListener listener,
+            ReleaseGate releaseGate,
+            EvictionObserver evictionObserver) {
+        this(
+                audioCapture,
+                engineBridge,
+                config,
+                listener,
+                null,
+                releaseGate,
+                evictionObserver);
+    }
+
+    GigaAmStreamingSession(
+            GigaAmAudioCapturePort audioCapture,
+            EngineBridge engineBridge,
+            StreamingConfig config,
+            SessionListener listener,
+            AudioLevelListener audioLevelListener,
             ReleaseGate releaseGate,
             EvictionObserver evictionObserver) {
         if (audioCapture == null) {
@@ -133,6 +183,7 @@ public final class GigaAmStreamingSession {
         this.engineBridge = engineBridge;
         this.config = config;
         this.listener = listener;
+        this.audioLevelListener = audioLevelListener;
         this.releaseGate = releaseGate != null ? releaseGate : DEFAULT_RELEASE_GATE;
         this.evictionObserver = evictionObserver;
         this.maxQueuedChunks = config.getMaxQueuedChunks();
@@ -202,6 +253,10 @@ public final class GigaAmStreamingSession {
         int partialPos = 0;
         long totalSamplesRead = 0L;
         long maxSessionSamples = config.getMaxSessionSamples();
+        int sampleRate = config.getSampleRate();
+        float smoothedLevel = 0f;
+        long lastLevelEmitNanos = 0L;
+        boolean levelEmittedOnce = false;
         try {
             if (shouldAbortCapture()) {
                 return;
@@ -249,6 +304,48 @@ public final class GigaAmStreamingSession {
                 }
                 consecutiveZeroReads = 0;
                 try {
+                    if (audioLevelListener != null
+                            && !shouldAbortCapture()
+                            && !terminalEmitted.get()) {
+                        long sumSq = 0L;
+                        for (int i = 0; i < readCount; i++) {
+                            int sample = readBuffer[i];
+                            sumSq += (long) sample * (long) sample;
+                        }
+                        double rms = Math.sqrt((double) sumSq / (double) readCount) / 32768.0;
+                        double dbfs = 20.0 * Math.log10(Math.max(rms, MIN_RMS));
+                        double normalized = (dbfs - MIN_LEVEL_DBFS) / LEVEL_DBFS_RANGE;
+                        double rawLevel = normalized < 0.0
+                                ? 0.0
+                                : (normalized > 1.0 ? 1.0 : normalized);
+                        double dtSec = (double) readCount / (double) sampleRate;
+                        if (dtSec < MIN_DT_SEC) {
+                            dtSec = MIN_DT_SEC;
+                        } else if (dtSec > MAX_DT_SEC) {
+                            dtSec = MAX_DT_SEC;
+                        }
+                        double tau = rawLevel > smoothedLevel ? TAU_ATTACK_SEC : TAU_DECAY_SEC;
+                        double alpha = 1.0 - Math.exp(-dtSec / tau);
+                        smoothedLevel = (float) (smoothedLevel + (rawLevel - smoothedLevel) * alpha);
+                        if (smoothedLevel < LEVEL_SNAP_FLOOR) {
+                            smoothedLevel = 0f;
+                        } else if (smoothedLevel > 1f) {
+                            smoothedLevel = 1f;
+                        }
+                        long nowNanos = System.nanoTime();
+                        if (!levelEmittedOnce
+                                || (nowNanos - lastLevelEmitNanos) >= AUDIO_LEVEL_EMIT_INTERVAL_NS) {
+                            levelEmittedOnce = true;
+                            lastLevelEmitNanos = nowNanos;
+                            if (!shouldAbortCapture() && !terminalEmitted.get()) {
+                                try {
+                                    audioLevelListener.onAudioLevel(smoothedLevel);
+                                } catch (Throwable ignored) {
+                                    // Never let UI level callbacks disrupt audio capture.
+                                }
+                            }
+                        }
+                    }
                     int index = 0;
                     while (index < readCount && !cancelled.get()) {
                         int copyCount = Math.min(readCount - index, frameSize - partialPos);

@@ -29,6 +29,7 @@ public final class KeyboardThemeColors {
     private static final int MIN_OPAQUE_ALPHA = 180;
     private static final int MIN_TRANSLUCENT_ALPHA = 90;
     private static final double MIN_ICON_CONTRAST = 2.4;
+    public static final double MIN_TEXT_CONTRAST = 4.5;
 
     private static final ThreadLocal<SampleSurface> SAMPLE_SURFACE =
             new ThreadLocal<SampleSurface>() {
@@ -147,6 +148,9 @@ public final class KeyboardThemeColors {
         }
         if (key instanceof ImageView) {
             ImageView icon = (ImageView) key;
+            if (icon.getDrawable() instanceof ModOwnedDrawable) {
+                return 0;
+            }
             ColorStateList tint = icon.getImageTintList();
             if (tint != null) {
                 int c = tint.getColorForState(icon.getDrawableState(), tint.getDefaultColor());
@@ -174,6 +178,256 @@ public final class KeyboardThemeColors {
             }
         }
         return 0;
+    }
+
+    /**
+     * Extracts the primary high-contrast foreground color from visible
+     * {@code SoftKeyView} descendants inside {@code headerHolder}, falling back
+     * to primary {@link TextView} labels inside {@code bodyRoot} (skipping tiny
+     * hint sublabels). Never blind-scans the full decor view.
+     */
+    public static int extractHeaderPrimaryForeground(View headerHolder, View bodyRoot, int backdropColor) {
+        int opaqueBackdrop = backdropColor != 0 ? opaque(backdropColor) : 0;
+        int bestColor = 0;
+        double bestContrast = -1.0;
+
+        if (headerHolder != null) {
+            int[] headerBest = new int[] {0};
+            double[] headerBestContrast = new double[] {-1.0};
+            collectHeaderForeground(headerHolder, opaqueBackdrop, headerBest, headerBestContrast);
+            if (headerBest[0] != 0) {
+                if (opaqueBackdrop == 0 || headerBestContrast[0] >= MIN_TEXT_CONTRAST) {
+                    return headerBest[0];
+                }
+                bestColor = headerBest[0];
+                bestContrast = headerBestContrast[0];
+            }
+        }
+
+        if (bodyRoot != null) {
+            int[] bodyBest = new int[] {bestColor};
+            double[] bodyBestContrast = new double[] {bestContrast};
+            collectBodyPrimaryTextForeground(bodyRoot, opaqueBackdrop, bodyBest, bodyBestContrast);
+            bestColor = bodyBest[0];
+        }
+
+        return bestColor;
+    }
+
+    private static void collectHeaderForeground(
+            View view, int opaqueBackdrop, int[] bestColor, double[] bestContrast) {
+        if (view == null || view.getVisibility() != View.VISIBLE
+                || view.getAlpha() <= 0.05f || hasModOwnedDrawable(view)) {
+            return;
+        }
+        if (view.getClass().getName().endsWith(".SoftKeyView")) {
+            if (view.getWidth() <= 0 || view.getHeight() <= 0) {
+                return;
+            }
+            int candidate = extractForegroundColor(view);
+            if (candidate != 0) {
+                if (opaqueBackdrop == 0) {
+                    if (bestColor[0] == 0) {
+                        bestColor[0] = candidate;
+                    }
+                    return;
+                }
+                double ratio = contrastRatio(opaqueBackdrop, candidate);
+                if (ratio > bestContrast[0]) {
+                    bestContrast[0] = ratio;
+                    bestColor[0] = candidate;
+                }
+            }
+            return;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                collectHeaderForeground(group.getChildAt(i), opaqueBackdrop, bestColor, bestContrast);
+                if (opaqueBackdrop == 0 && bestColor[0] != 0) {
+                    return;
+                }
+            }
+        }
+    }
+
+    private static void collectBodyPrimaryTextForeground(
+            View view, int opaqueBackdrop, int[] bestColor, double[] bestContrast) {
+        if (view == null || view.getVisibility() != View.VISIBLE
+                || view.getAlpha() <= 0.05f || hasModOwnedDrawable(view)) {
+            return;
+        }
+        if (view.getClass().getName().endsWith(".SoftKeyView")) {
+            if (view.getWidth() <= 0 || view.getHeight() <= 0) {
+                return;
+            }
+            float maxPrimarySize = findMaxPrimaryLabelTextSize(view);
+            if (maxPrimarySize <= 0f) {
+                return;
+            }
+            collectPrimaryTextLabels(view, maxPrimarySize, opaqueBackdrop, bestColor, bestContrast);
+            return;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                collectBodyPrimaryTextForeground(
+                        group.getChildAt(i), opaqueBackdrop, bestColor, bestContrast);
+                if (opaqueBackdrop == 0 && bestColor[0] != 0) {
+                    return;
+                }
+            }
+        }
+    }
+
+    private static float findMaxPrimaryLabelTextSize(View view) {
+        if (view == null || view.getVisibility() != View.VISIBLE || hasModOwnedDrawable(view)) {
+            return 0f;
+        }
+        if (view instanceof TextView) {
+            TextView tv = (TextView) view;
+            return isPrimaryLabelCandidate(tv) ? tv.getTextSize() : 0f;
+        }
+        float maxSize = 0f;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                float childSize = findMaxPrimaryLabelTextSize(group.getChildAt(i));
+                if (childSize > maxSize) {
+                    maxSize = childSize;
+                }
+            }
+        }
+        return maxSize;
+    }
+
+    private static void collectPrimaryTextLabels(
+            View view, float maxPrimarySize, int opaqueBackdrop, int[] bestColor, double[] bestContrast) {
+        if (view == null || view.getVisibility() != View.VISIBLE || hasModOwnedDrawable(view)) {
+            return;
+        }
+        if (view instanceof TextView) {
+            TextView tv = (TextView) view;
+            if (!isPrimaryLabelCandidate(tv) || tv.getTextSize() < maxPrimarySize - 0.5f) {
+                return;
+            }
+            int textColor = tv.getCurrentTextColor();
+            if (alpha(textColor) < 120) {
+                return;
+            }
+            int candidate = opaque(textColor);
+            if (opaqueBackdrop == 0) {
+                if (bestColor[0] == 0) {
+                    bestColor[0] = candidate;
+                }
+                return;
+            }
+            double ratio = contrastRatio(opaqueBackdrop, candidate);
+            if (ratio > bestContrast[0]) {
+                bestContrast[0] = ratio;
+                bestColor[0] = candidate;
+            }
+            return;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                collectPrimaryTextLabels(
+                        group.getChildAt(i), maxPrimarySize, opaqueBackdrop, bestColor, bestContrast);
+                if (opaqueBackdrop == 0 && bestColor[0] != 0) {
+                    return;
+                }
+            }
+        }
+    }
+
+    private static boolean isPrimaryLabelCandidate(TextView tv) {
+        CharSequence text = tv.getText();
+        if (text == null || text.length() == 0) {
+            return false;
+        }
+        float density = 1f;
+        try {
+            if (tv.getResources() != null && tv.getResources().getDisplayMetrics() != null) {
+                density = Math.max(1f, tv.getResources().getDisplayMetrics().density);
+            }
+        } catch (Throwable ignored) {
+        }
+        float sizeDp = tv.getTextSize() / density;
+        if (sizeDp < 11f) {
+            return false;
+        }
+        if (text.length() == 1) {
+            char ch = text.charAt(0);
+            if (ch >= '0' && ch <= '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean hasModOwnedDrawable(View view) {
+        if (view.getBackground() instanceof ModOwnedDrawable) {
+            return true;
+        }
+        return view instanceof ImageView
+                && ((ImageView) view).getDrawable() instanceof ModOwnedDrawable;
+    }
+
+    /**
+     * Finds the visible {@code key_pos_ime_action} key under {@code root} and
+     * returns its composited fill color, or {@code 0} if not found / transparent.
+     */
+    public static int extractActionAccentColor(View root, int backdropColor) {
+        if (root == null) {
+            return 0;
+        }
+        View actionKey = null;
+        try {
+            android.content.res.Resources res = root.getResources();
+            String pkg = root.getContext() != null ? root.getContext().getPackageName() : null;
+            if (res != null && pkg != null) {
+                int id = res.getIdentifier("key_pos_ime_action", "id", pkg);
+                if (id != 0) {
+                    View candidate = root.findViewById(id);
+                    if (candidate != null
+                            && candidate.getVisibility() == View.VISIBLE
+                            && (!root.isShown() || candidate.isShown())) {
+                        actionKey = candidate;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        if (actionKey == null) {
+            actionKey = findShownViewByEntryName(root, "key_pos_ime_action");
+        }
+        return actionKey != null ? extractKeyFillColor(actionKey, backdropColor) : 0;
+    }
+
+    private static View findShownViewByEntryName(View view, String entryName) {
+        if (view == null || view.getVisibility() != View.VISIBLE) {
+            return null;
+        }
+        int id = view.getId();
+        if (id != View.NO_ID && (id >>> 24) != 0x01) {
+            try {
+                if (entryName.equals(view.getResources().getResourceEntryName(id))) {
+                    return view;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findShownViewByEntryName(group.getChildAt(i), entryName);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -291,6 +545,33 @@ public final class KeyboardThemeColors {
                 : lightInk;
     }
 
+    /**
+     * Ensures {@code candidateText} achieves WCAG AA contrast ({@value #MIN_TEXT_CONTRAST}:1)
+     * over {@code fillColor}, falling back to {@code #1F1F1F}/{@code #FFFFFF} and then pure
+     * {@code #000000}/{@code #FFFFFF} across the mid-luminance band.
+     */
+    public static int ensureContrastingText(int fillColor, int candidateText) {
+        int opaqueFill = opaque(fillColor);
+        if (candidateText != 0) {
+            int opaqueCandidate = opaque(candidateText);
+            if (contrastRatio(opaqueFill, opaqueCandidate) >= MIN_TEXT_CONTRAST) {
+                return opaqueCandidate;
+            }
+        }
+        int darkInk = 0xFF1F1F1F;
+        int lightInk = 0xFFFFFFFF;
+        double darkContrast = contrastRatio(opaqueFill, darkInk);
+        double lightContrast = contrastRatio(opaqueFill, lightInk);
+        int preferredInk = darkContrast >= lightContrast ? darkInk : lightInk;
+        if (Math.max(darkContrast, lightContrast) >= MIN_TEXT_CONTRAST) {
+            return preferredInk;
+        }
+        int pureBlack = 0xFF000000;
+        return contrastRatio(opaqueFill, pureBlack) >= lightContrast
+                ? pureBlack
+                : lightInk;
+    }
+
     public static double contrastRatio(int colorA, int colorB) {
         double lumA = relativeLuminance(colorA);
         double lumB = relativeLuminance(colorB);
@@ -318,7 +599,7 @@ public final class KeyboardThemeColors {
     }
 
     private static double linearize(double channel) {
-        return channel <= 0.03928
+        return channel <= 0.04045
                 ? channel / 12.92
                 : Math.pow((channel + 0.055) / 1.055, 2.4);
     }

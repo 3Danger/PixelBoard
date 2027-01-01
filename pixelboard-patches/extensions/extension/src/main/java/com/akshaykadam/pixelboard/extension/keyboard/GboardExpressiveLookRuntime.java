@@ -108,6 +108,10 @@ public final class GboardExpressiveLookRuntime {
         @Override
         public boolean onPreDraw() {
             try {
+                if (com.akshaykadam.pixelboard.extension.gigaam.runtime.GigaAmDictationRuntime
+                        .isOverlayVisible()) {
+                    return true;
+                }
                 View holder = toolbarHolder.get();
                 View root = rootRef.get();
                 if ((holder == null || !holder.isAttachedToWindow()) && root != null) {
